@@ -5,8 +5,8 @@ const pool = mysql.createPool({
     user: 'sampleuser',
     password: 'samplepass',
     database: 'sampledb',
-    charset: 'utf8mb4',
-    allowPublicKeyRetrieval: true
+    charset: 'utf8mb4'//,
+    //allowPublicKeyRetrieval: true
 });
 
 module.exports = pool;
