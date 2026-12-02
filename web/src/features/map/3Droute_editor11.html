@@ -817,7 +817,7 @@ window.addEventListener("keydown", e => {
 
 // ---------- 主要建物の常時ラベル表示 ----------
 // 優先度: -1=ラベルなし / 1=常に表示 / 2,3=引きで見ると非表示(数字が大きいほど早く消える)
-const LABEL_DIST = { 1: Infinity, 2: 600, 3: 300 };   // ★カメラ〜ノード間距離の閾値(要調整)
+const LABEL_DIST = { 1: Infinity, 2: 1200, 3: 600 };   // ★カメラ〜ノード間距離の閾値(要調整)
 
 const labelLayer = $("labelLayer");
 const majorNames = new Map(); // nodeId -> [{name, priority}]

@@ -1211,7 +1211,7 @@ const MAJOR_API_URL = "https://astraworks.mydns.jp:3333/routes/place_node/majors
 const MAJOR_LABEL_Y_OFFSET = 6;     // ノードの少し上に表示(m)
 
 // 優先度: -1=ラベルなし / 1=常に表示 / 2,3=引きで見ると非表示(数字が大きいほど早く消える)
-const LABEL_DIST = { 1: Infinity, 2: 600, 3: 300 };   // カメラ〜ノード間距離の閾値(要調整)
+const LABEL_DIST = { 1: Infinity, 2: 1200, 3: 600 };   // カメラ〜ノード間距離の閾値(要調整)
 
 const majorNames = new Map();   // nodeId -> [{name, priority}]
 const labelEls = new Map();     // nodeId -> HTMLElement
