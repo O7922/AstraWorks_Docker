@@ -458,6 +458,10 @@
     /* ラベルを薄くする(30%) */
     .major-label { transition: opacity .2s; }
     .major-label.dim { opacity: .3; }
+
+    /* 優先度別の見た目(エディタと同じ) */
+    .major-label.p2 { border-color: #cccc66; font-size: 11px; font-weight: normal; }
+    .major-label.p3 { border-color: #888;    font-size: 10px; font-weight: normal; }
     .major-label.search-label {
         border-color: #AE6DD6;   /* 紫の枠で通常ラベルと区別 */
     }
@@ -1206,17 +1210,26 @@ const labelLayer = document.getElementById("labelLayer");
 const MAJOR_API_URL = "https://astraworks.mydns.jp:3333/routes/place_node/majors";
 const MAJOR_LABEL_Y_OFFSET = 6;     // ノードの少し上に表示(m)
 
-const majorNames = new Map();   // nodeId -> string[]
+// 優先度: -1=ラベルなし / 1=常に表示 / 2,3=引きで見ると非表示(数字が大きいほど早く消える)
+const LABEL_DIST = { 1: Infinity, 2: 600, 3: 300 };   // カメラ〜ノード間距離の閾値(要調整)
+
+const majorNames = new Map();   // nodeId -> [{name, priority}]
 const labelEls = new Map();     // nodeId -> HTMLElement
 
-function setMajorNames(nodeId, names) {
-    if (!names.length) {
+// サーバ/DBの行から優先度を取り出す(旧形式 is_major のみなら 1 / -1 に変換)
+function placePriority(p) {
+    const v = Number(p.is_major);
+    return (v === 1 || v === 2 || v === 3) ? v : -1;
+}
+
+function setMajorNames(nodeId, items) {
+    if (!items.length) {
         majorNames.delete(nodeId);
         const el = labelEls.get(nodeId);
         if (el) { el.remove(); labelEls.delete(nodeId); }
         return;
     }
-    majorNames.set(nodeId, names);
+    majorNames.set(nodeId, items);
     let el = labelEls.get(nodeId);
     if (!el) {
         el = document.createElement("div");
@@ -1224,7 +1237,7 @@ function setMajorNames(nodeId, names) {
         labelLayer.appendChild(el);
         labelEls.set(nodeId, el);
     }
-    el.textContent = names.join(" / ");
+    el._text = null;   // 次回updateLabelsで再描画させる
 }
 
 async function loadMajorLabels() {
@@ -1235,14 +1248,16 @@ async function loadMajorLabels() {
 
         const map = new Map();
         rows.forEach(r => {
+            const priority = placePriority(r);
+            if (priority < 0) return;
             if (!map.has(r.node_id)) map.set(r.node_id, []);
-            map.get(r.node_id).push(r.name);
+            map.get(r.node_id).push({ name: r.name, priority });
         });
 
         for (const id of [...majorNames.keys()]) {
             if (!map.has(id)) setMajorNames(id, []);
         }
-        map.forEach((names, id) => setMajorNames(id, names));
+        map.forEach((items, id) => setMajorNames(id, items));
     } catch (e) {
         console.error("主要建物ラベルの読み込みに失敗しました:", e);
     }
@@ -1317,7 +1332,7 @@ function isLabelHighlighted(nodeId) {
     if (searchedPlace) {                           // 検索モード: 検索対象のみ濃く
         if (searchedPlace.nodeIds.has(nodeId)) return true;
         const target = normalizePlaceName(searchedPlace.name);
-        return (majorNames.get(nodeId) || []).some(n => normalizePlaceName(n) === target);
+        return (majorNames.get(nodeId) || []).some(it => normalizePlaceName(it.name) === target);
     }
     return true;                                   // 通常時
 }
@@ -1370,8 +1385,8 @@ function placeHasMajorLabel(place) {
         if (majorNames.has(id)) return true;
     }
     const target = normalizePlaceName(place.name);
-    for (const names of majorNames.values()) {
-        if (names.some(n => normalizePlaceName(n) === target)) return true;
+    for (const items of majorNames.values()) {
+        if (items.some(it => normalizePlaceName(it.name) === target)) return true;
     }
     return false;
 }
@@ -1440,7 +1455,28 @@ function updateLabels() {
     let first = true;
     for (const [id, el] of labelEls) {
         const pos = nodePositions.get(id);
-        if (!pos) { el.style.display = "none"; continue; }
+        const items = majorNames.get(id);
+        if (!pos || !items) { el.style.display = "none"; continue; }
+
+        // 検索中の対象施設は、距離に関係なく必ず表示する
+        const isSearchTarget = !!searchedPlace && !selectedPlace && isLabelHighlighted(id);
+
+        // カメラとの距離に応じて、表示してよい施設名だけ残す
+        const camDist = camera.position.distanceTo(pos);
+        const visible = isSearchTarget
+            ? items
+            : items.filter(it => camDist <= LABEL_DIST[it.priority]);
+        if (!visible.length) { el.style.display = "none"; continue; }
+
+        // テキストと優先度クラスは変化したときだけ更新
+        const text = visible.map(it => it.name).join(" / ");
+        if (el._text !== text) {
+            el.textContent = text;
+            el._text = text;
+            const top = Math.min(...visible.map(it => it.priority));
+            el.classList.remove("p1", "p2", "p3");
+            el.classList.add("p" + top);
+        }
 
         const anchor = getLabelAnchor(id, pos);
         _lblV.copy(anchor).project(camera);
