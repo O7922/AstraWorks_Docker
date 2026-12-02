@@ -583,7 +583,7 @@
 
     <script>
         // three.js等のモジュール読み込みを待たず、HTML解析の時点でGLBのダウンロードを開始
-        window.glbBufferPromise = fetch("!校舎全体図blende20261202-1200").then(r => {
+        window.glbBufferPromise = fetch("!校舎全体図blende20261202-1200.glb").then(r => {
             if (!r.ok) throw new Error("GLB HTTP " + r.status);
             return r.arrayBuffer();
         });
