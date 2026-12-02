@@ -825,11 +825,8 @@ const labelEls = new Map();   // nodeId -> HTMLElement
 
 // サーバ/DBの行から優先度を取り出す(旧形式 is_major のみの場合は 1 / -1 に変換)
 function placePriority(p){
-  if(p.priority !== undefined && p.priority !== null){
-    const v = Number(p.priority);
-    return (v === 1 || v === 2 || v === 3) ? v : -1;
-  }
-  return Number(p.is_major) ? 1 : -1;
+  const v = Number(p.is_major);
+  return (v === 1 || v === 2 || v === 3) ? v : -1;
 }
 
 function setMajorNames(nodeId, items){
@@ -1048,11 +1045,10 @@ function renderPlaceRow(place){
         method:"PATCH",
         headers:{"Content-Type":"application/json"},
         // is_major は旧クライアント互換のため併送
-        body: JSON.stringify({ place_id: place.place_id, node_id: nodeId, priority: want, is_major: want > 0 ? 1 : 0 })
+        body: JSON.stringify({ place_id: place.place_id, node_id: nodeId, is_major: want > 0 ? want : 0 })
       });
       if(!res.ok) throw new Error(res.status);
-      place.priority = want;
-      place.is_major = want > 0 ? 1 : 0;
+      place.is_major = want > 0 ? want : 0;
       loadMajorLabels();
       setStatus(want > 0 ? `ラベル優先度を${want}に設定しました` : "ラベル表示を解除しました");
     }catch(err){

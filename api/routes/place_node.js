@@ -33,17 +33,21 @@ router.get('/', async (req, res) => {
 
 // 主要建物として登録されている (node_id, 施設名) の一覧(常時ラベル表示用)
 // GET /routes/place_node/majors
-router.get('/majors', async (req, res) => {
+router.patch('/major', async (req, res) => {
+    const { place_id, node_id, is_major } = req.body || {};
+    if (!place_id || !node_id || is_major === undefined)
+        return res.status(400).json({ error: 'place_id, node_id, is_major are required' });
+
+    let v = Number(is_major);
+    if (![1, 2, 3].includes(v)) v = 0;   // 0 = ラベルなし
+
     const conn = await pool.getConnection();
     try {
-        await conn.query('SET NAMES utf8mb4');
-        const [rows] = await conn.query(
-            `SELECT l.node_id, p.id AS place_id, p.name
-             FROM place_node_link l
-             JOIN places p ON p.id = l.place_id
-             WHERE l.is_major = 1`
+        await conn.query(
+            'UPDATE place_node_link SET is_major = ? WHERE place_id = ? AND node_id = ?',
+            [v, place_id, node_id]
         );
-        res.json(rows);
+        res.json({ ok: true });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'DB Error' });
