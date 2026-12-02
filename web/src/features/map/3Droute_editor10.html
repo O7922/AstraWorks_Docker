@@ -189,7 +189,7 @@ dracoLoader.setDecoderPath("./three/examples/jsm/libs/draco/gltf/");
 const gltfLoader = new GLTFLoader();
 gltfLoader.setDRACOLoader(dracoLoader);
 
-gltfLoader.load("ジオメトリ20261125.glb", gltf => {
+gltfLoader.load("ジオメトリ20261201.glb", gltf => {
   terrain = gltf.scene;
   scene.add(terrain);
   const box = new THREE.Box3().setFromObject(terrain);
