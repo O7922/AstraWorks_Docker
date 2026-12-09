@@ -455,40 +455,6 @@
         font-weight: bold;
         text-shadow: 0 0 2px #000;
     }
-    /* ラベルを薄くする(30%) */
-    .major-label { transition: opacity .2s; }
-    .major-label.dim { opacity: .3; }
-
-    /* 優先度別の見た目(エディタと同じ) */
-    .major-label.p2 { border-color: #cccc66; font-size: 11px; font-weight: normal; }
-    .major-label.p3 { border-color: #888;    font-size: 10px; font-weight: normal; }
-    .major-label.search-label {
-        border-color: #AE6DD6;   /* 紫の枠で通常ラベルと区別 */
-    }
-
-    /* 案内先のピン(ラベルより前面) */
-    #destPin {
-        position: absolute;
-        left: 0; top: 0;
-        width: 33px; height: 47px;
-        z-index: 60;              /* ラベル(auto)より前面 */
-        pointer-events: none;
-        display: none;
-        filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .6));
-    }
-    #destPin svg { width: 100%; height: 100%; display: block; }
-    
-    #searchPin {
-        position: absolute;
-        left: 0; top: 0;
-        width: 33px; height: 47px;
-        z-index: 60;
-        pointer-events: none;
-        display: none;
-        filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .6));
-    }
-    #searchPin svg { width: 100%; height: 100%; display: block; }
-    
 
     /* ---------- 入力欄の×(クリア)ボタン ---------- */
     .clearBtn {
@@ -587,7 +553,7 @@
 
     <script>
         // three.js等のモジュール読み込みを待たず、HTML解析の時点でGLBのダウンロードを開始
-        window.glbBufferPromise = fetch("ジオメトリ20261201.glb").then(r => {
+        window.glbBufferPromise = fetch("ジオメトリ20261209.glb").then(r => {
             if (!r.ok) throw new Error("GLB HTTP " + r.status);
             return r.arrayBuffer();
         });
@@ -658,18 +624,6 @@
 
 <div id="labelLayer">
     <div id="marker"></div>
-    <div id="destPin">
-        <svg viewBox="5 2 14 20">
-            <path fill="#d93025" stroke="#fff" stroke-width="0.8"
-                d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/>
-        </svg>
-    </div>
-    <div id="searchPin">
-        <svg viewBox="5 2 14 20">
-            <path fill="#d93025" stroke="#fff" stroke-width="0.8"
-                d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/>
-        </svg>
-    </div>
 </div>
 
 <!-- 方位磁石 -->
@@ -1063,9 +1017,9 @@ function addTracePoint(point) {
 // ルートノード / peer(隣接)関係のデータ管理
 //==========================================================
 
-const ROUTE_API_URL = "https://astraworks.mydns.jp:3333/routes/route_editor3D";
-const PLACES_API_URL = "https://astraworks.mydns.jp:3333/routes/places";
-const PLACE_NODE_API_URL = "https://astraworks.mydns.jp:3333/routes/place_node";
+const ROUTE_API_URL = "http://astrahost.astraworks.mydns.jp:3000/routes/route_editor3D";
+const PLACES_API_URL = "http://astrahost.astraworks.mydns.jp:3000/routes/places";
+const PLACE_NODE_API_URL = "http://astrahost.astraworks.mydns.jp:3000/routes/place_node";
 
 const nodePositions = new Map();
 const adjacency = new Map();
@@ -1207,29 +1161,20 @@ async function loadPlacesAndLinks() {
 //==========================================================
 
 const labelLayer = document.getElementById("labelLayer");
-const MAJOR_API_URL = "https://astraworks.mydns.jp:3333/routes/place_node/majors";
+const MAJOR_API_URL = "http://astrahost.astraworks.mydns.jp:3000/routes/place_node/majors";
 const MAJOR_LABEL_Y_OFFSET = 6;     // ノードの少し上に表示(m)
 
-// 優先度: -1=ラベルなし / 1=常に表示 / 2,3=引きで見ると非表示(数字が大きいほど早く消える)
-const LABEL_DIST = { 1: Infinity, 2: 1200, 3: 600 };   // カメラ〜ノード間距離の閾値(要調整)
-
-const majorNames = new Map();   // nodeId -> [{name, priority}]
+const majorNames = new Map();   // nodeId -> string[]
 const labelEls = new Map();     // nodeId -> HTMLElement
 
-// サーバ/DBの行から優先度を取り出す(旧形式 is_major のみなら 1 / -1 に変換)
-function placePriority(p) {
-    const v = Number(p.is_major);
-    return (v === 1 || v === 2 || v === 3) ? v : -1;
-}
-
-function setMajorNames(nodeId, items) {
-    if (!items.length) {
+function setMajorNames(nodeId, names) {
+    if (!names.length) {
         majorNames.delete(nodeId);
         const el = labelEls.get(nodeId);
         if (el) { el.remove(); labelEls.delete(nodeId); }
         return;
     }
-    majorNames.set(nodeId, items);
+    majorNames.set(nodeId, names);
     let el = labelEls.get(nodeId);
     if (!el) {
         el = document.createElement("div");
@@ -1237,7 +1182,7 @@ function setMajorNames(nodeId, items) {
         labelLayer.appendChild(el);
         labelEls.set(nodeId, el);
     }
-    el._text = null;   // 次回updateLabelsで再描画させる
+    el.textContent = names.join(" / ");
 }
 
 async function loadMajorLabels() {
@@ -1248,16 +1193,14 @@ async function loadMajorLabels() {
 
         const map = new Map();
         rows.forEach(r => {
-            const priority = placePriority(r);
-            if (priority < 0) return;
             if (!map.has(r.node_id)) map.set(r.node_id, []);
-            map.get(r.node_id).push({ name: r.name, priority });
+            map.get(r.node_id).push(r.name);
         });
 
         for (const id of [...majorNames.keys()]) {
             if (!map.has(id)) setMajorNames(id, []);
         }
-        map.forEach((items, id) => setMajorNames(id, items));
+        map.forEach((names, id) => setMajorNames(id, names));
     } catch (e) {
         console.error("主要建物ラベルの読み込みに失敗しました:", e);
     }
@@ -1297,156 +1240,6 @@ lblDebug.style.cssText = "margin-top:3px;font-size:8px;color:#8ff;white-space:pr
 infoPanel.appendChild(lblDebug);
 let _dbgCount = 0;
 
-//==========================================================
-// 案内先ピン / ラベルの薄め表示
-//==========================================================
-const destPin = document.getElementById("destPin");
-let destPinWorld = null;          // ピンの先端のワールド座標
-const PIN_LIFT = 0.5;
-const _pinV = new THREE.Vector3();
-
-let searchedPlace = null;         // 検索モードで選択中の施設
-
-function setDestPinAt(pos) {
-    destPinWorld = pos ? new THREE.Vector3(pos.x, pos.y + PIN_LIFT, pos.z) : null;
-}
-
-function updateDestPin() {
-    if (!destPinWorld) { destPin.style.display = "none"; return; }
-    _pinV.copy(destPinWorld).project(camera);
-    const x = (_pinV.x * 0.5 + 0.5) * innerWidth;
-    const y = (-_pinV.y * 0.5 + 0.5) * innerHeight;
-    if (_pinV.z > 1 || _pinV.z < -1 ||
-        Math.abs(x) > innerWidth * 2 || Math.abs(y) > innerHeight * 2) {
-        destPin.style.display = "none";
-        return;
-    }
-    destPin.style.display = "block";
-    // 先端(下中央)が目的地に来るようにする
-    destPin.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
-}
-
-// このラベルを濃く表示するか(false = 薄くする)
-function isLabelHighlighted(nodeId) {
-    if (selectedPlace) return false;               // 道案内中: すべて薄く
-    if (searchedPlace) {                           // 検索モード: 検索対象のみ濃く
-        if (searchedPlace.nodeIds.has(nodeId)) return true;
-        const target = normalizePlaceName(searchedPlace.name);
-        return (majorNames.get(nodeId) || []).some(it => normalizePlaceName(it.name) === target);
-    }
-    return true;                                   // 通常時
-}
-
-//==========================================================
-// 検索した施設のピン(地面の位置に立てる)
-//==========================================================
-const searchPin = document.getElementById("searchPin");
-let searchPinWorld = null;
-let searchPinPlace = null;
-const _spV = new THREE.Vector3();
-
-function updateSearchPin() {
-    if (!searchedPlace || selectedPlace || !terrain) {
-        searchPin.style.display = "none";
-        return;
-    }
-
-    if (searchPinPlace !== searchedPlace || !searchPinWorld) {
-        const center = getPlaceCenter(searchedPlace);
-        if (!center) { searchPin.style.display = "none"; return; }
-        const hit = castDown(center.x, center.z);
-        const baseY = hit ? hit.y : center.y;
-        searchPinWorld = new THREE.Vector3(center.x, baseY + PIN_LIFT, center.z);
-        searchPinPlace = searchedPlace;
-    }
-
-    _spV.copy(searchPinWorld).project(camera);
-    const x = (_spV.x * 0.5 + 0.5) * innerWidth;
-    const y = (-_spV.y * 0.5 + 0.5) * innerHeight;
-    if (_spV.z > 1 || _spV.z < -1 ||
-        Math.abs(x) > innerWidth * 2 || Math.abs(y) > innerHeight * 2) {
-        searchPin.style.display = "none";
-        return;
-    }
-    searchPin.style.display = "block";
-    searchPin.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
-}
-
-//==========================================================
-// 検索時だけ出す一時ラベル(常時ラベルが無い施設用)
-//==========================================================
-let searchLabelEl = null;
-let searchLabelAnchor = null;
-let searchLabelPlace = null;   // アンカーを計算した対象施設
-
-// 常時ラベルが既にある施設かどうか
-function placeHasMajorLabel(place) {
-    for (const id of place.nodeIds) {
-        if (majorNames.has(id)) return true;
-    }
-    const target = normalizePlaceName(place.name);
-    for (const items of majorNames.values()) {
-        if (items.some(it => normalizePlaceName(it.name) === target)) return true;
-    }
-    return false;
-}
-
-function updateSearchLabel() {
-    // 検索対象がない / 道案内中 / 常時ラベルがある → 表示しない
-    if (!searchedPlace || selectedPlace || !terrain || placeHasMajorLabel(searchedPlace)) {
-        if (searchLabelEl) searchLabelEl.style.display = "none";
-        return;
-    }
-
-    if (!searchLabelEl) {
-        searchLabelEl = document.createElement("div");
-        searchLabelEl.className = "major-label search-label";
-        labelLayer.appendChild(searchLabelEl);
-    }
-    if (searchLabelEl.textContent !== searchedPlace.name) {
-        searchLabelEl.textContent = searchedPlace.name;
-    }
-
-    // 施設が変わったときだけアンカー(地面の高さ + LABEL_LIFT)を計算し直す
-    if (searchLabelPlace !== searchedPlace || !searchLabelAnchor) {
-        const center = getPlaceCenter(searchedPlace);
-        if (!center) { searchLabelEl.style.display = "none"; return; }
-        const hit = castDown(center.x, center.z);
-        const baseY = hit ? hit.y : center.y;
-        searchLabelAnchor = new THREE.Vector3(center.x, baseY + LABEL_LIFT, center.z);
-        searchLabelPlace = searchedPlace;
-    }
-
-       // ピンの位置(地面)を画面座標に変換し、ピンの高さ分だけ上にラベルを置く
-    if (!searchPinWorld) { searchLabelEl.style.display = "none"; return; }
-    _lblV.copy(searchPinWorld).project(camera);
-    if (_lblV.z > 1) { searchLabelEl.style.display = "none"; return; }
-
-    const sx = (_lblV.x * 0.5 + 0.5) * innerWidth;
-    const sy = (-_lblV.y * 0.5 + 0.5) * innerHeight;
-    if (Math.abs(sx) > innerWidth * 2 || Math.abs(sy) > innerHeight * 2) {
-        searchLabelEl.style.display = "none";
-        return;
-    }
-    searchLabelEl.style.display = "block";
-    searchLabelEl.style.left = `${sx}px`;
-    searchLabelEl.style.top  = `${sy - 50}px`;   // ピンの高さ(47px)+少し余白
-}
-
-// 検索中の施設のラベルなら、ピンの上の画面座標を返す(それ以外は null)
-function pinnedLabelPos(nodeId) {
-    if (!searchedPlace || selectedPlace || !searchPinWorld) return null;
-    if (searchPinPlace !== searchedPlace) return null;
-    if (!isLabelHighlighted(nodeId)) return null;
-
-    _spV.copy(searchPinWorld).project(camera);
-    if (_spV.z > 1 || _spV.z < -1) return null;
-    return {
-        x: (_spV.x * 0.5 + 0.5) * innerWidth,
-        y: (-_spV.y * 0.5 + 0.5) * innerHeight - 50   // ピンの高さ(47px)+余白
-    };
-}
-
 function updateLabels() {
     if (!labelEls.size) return;
     anchorBudget = 3;
@@ -1455,28 +1248,7 @@ function updateLabels() {
     let first = true;
     for (const [id, el] of labelEls) {
         const pos = nodePositions.get(id);
-        const items = majorNames.get(id);
-        if (!pos || !items) { el.style.display = "none"; continue; }
-
-        // 検索中の対象施設は、距離に関係なく必ず表示する
-        const isSearchTarget = !!searchedPlace && !selectedPlace && isLabelHighlighted(id);
-
-        // カメラとの距離に応じて、表示してよい施設名だけ残す
-        const camDist = camera.position.distanceTo(pos);
-        const visible = isSearchTarget
-            ? items
-            : items.filter(it => camDist <= LABEL_DIST[it.priority]);
-        if (!visible.length) { el.style.display = "none"; continue; }
-
-        // テキストと優先度クラスは変化したときだけ更新
-        const text = visible.map(it => it.name).join(" / ");
-        if (el._text !== text) {
-            el.textContent = text;
-            el._text = text;
-            const top = Math.min(...visible.map(it => it.priority));
-            el.classList.remove("p1", "p2", "p3");
-            el.classList.add("p" + top);
-        }
+        if (!pos) { el.style.display = "none"; continue; }
 
         const anchor = getLabelAnchor(id, pos);
         _lblV.copy(anchor).project(camera);
@@ -1491,19 +1263,9 @@ function updateLabels() {
             el.style.display = "none";
             continue;
         }
-
-        el.classList.toggle("dim", !isLabelHighlighted(id));
         el.style.display = "block";
-
-        // 検索対象のラベルは、ピンの真上に固定する
-        const pinned = pinnedLabelPos(id);
-        if (pinned) {
-            el.style.left = `${pinned.x}px`;
-            el.style.top  = `${pinned.y}px`;
-        } else {
-            el.style.left = `${sx}px`;
-            el.style.top  = `${sy}px`;
-        }
+        el.style.left = `${sx}px`;
+        el.style.top  = `${sy}px`;
 
         if (first && ++_dbgCount % 10 === 0) {
             lblDebug.textContent =
@@ -1868,9 +1630,6 @@ searchScreenBack.addEventListener("click", closeSearchScreen);
 searchScreenInput.addEventListener("input", renderSearchScreenList);
 searchScreenClear.addEventListener("click", () => {
     searchScreenInput.value = "";
-    searchedPlace = null;                       // 薄め表示を解除
-    searchBarText.textContent = "検索";
-    searchBarText.classList.remove("filled");
     renderSearchScreenList();
     searchScreenInput.focus();
 });
@@ -1892,7 +1651,6 @@ function focusOnPlace(place) {
         return;
     }
 
-    searchedPlace = place;
     searchBarText.textContent = place.name;
     searchBarText.classList.add("filled");
     closeSearchScreen();
@@ -1964,7 +1722,6 @@ function selectDestination(place) {
     guideSheet.classList.add("visible");
     document.body.classList.add("guiding");
 
-    setDestPinAt(getPlaceCenter(place));
     pendingAlign = true;
     computeRouteToSelectedPlace();
 
@@ -1974,8 +1731,6 @@ function selectDestination(place) {
 
 function clearDestination() {
     selectedPlace = null;
-    destPinWorld = null;
-    destPin.style.display = "none";
     lastRouteStartId = null;
     lastRoutePlaceId = null;
     pendingAlign = false;
@@ -2074,7 +1829,6 @@ function computeRouteToSelectedPlace() {
     }
 
     buildRoutePathRibbon(path);
-        setDestPinAt(nodePositions.get(bestEndId));
         if (pendingAlign) {
         pendingAlign = false;
         alignCameraToPath(path);
@@ -2561,10 +2315,7 @@ function animate() {
     renderer.render(scene, camera);
     if (hasIntersection) updateMarkerScreenPosition();
     updateLabels();
-    updateSearchLabel();
-    updateSearchPin();
-    updateDestPin();
-    updateCompass();
+    updateCompass();   // ← 追加
 }
 
 animate();

@@ -169,7 +169,7 @@ chmod 700 /usr/local/bin/mydns-update.sh
 
 cat > /etc/systemd/system/mydns-update.service <<'EOF'
 [Unit]
-Description=MyDNS IPv4 Address Update
+Description=MyDNS IPv4 Address Update:
 Wants=network-online.target
 After=network-online.target
 

@@ -126,7 +126,7 @@ const statusEl = $("status");
 const setStatus = s => statusEl.textContent = s;
 
 // APIサーバのベースURL(route_editor3D保存/読込と同じサーバを想定)
-const API_BASE = "https://astraworks.mydns.jp:3333";
+const API_BASE = "http://astraworks.mydns.jp:3000";
 
 // ---------- Three.js 基本セットアップ ----------
 const scene = new THREE.Scene();
@@ -191,7 +191,7 @@ dracoLoader.setDecoderPath("./three/examples/jsm/libs/draco/gltf/");
 const gltfLoader = new GLTFLoader();
 gltfLoader.setDRACOLoader(dracoLoader);
 
-gltfLoader.load("ジオメトリ20261201.glb", gltf => {
+gltfLoader.load("ジオメトリ20261209.glb", gltf => {
   terrain = gltf.scene;
   scene.add(terrain);
   const box = new THREE.Box3().setFromObject(terrain);
