@@ -1,0 +1,4 @@
+origin/otaka:web/src/features/map/3Dmap.html:1062:const ROUTE_API_URL = "https://astrahost.astraworks.mydns.jp:3333/routes/route_editor3D";
+origin/otaka:web/src/features/map/3Dmap.html:1063:const PLACES_API_URL = "https://astrahost.astraworks.mydns.jp:3333/routes/places";
+origin/otaka:web/src/features/map/3Dmap.html:1064:const PLACE_NODE_API_URL = "https://astrahost.astraworks.mydns.jp:3333/routes/place_node";
+origin/otaka:web/src/features/map/3Dmap.html:1206:const MAJOR_API_URL = "https://astrahost.astraworks.mydns.jp:3333/routes/place_node/majors";
