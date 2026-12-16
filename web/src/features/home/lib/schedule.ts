@@ -1,11 +1,11 @@
 // =====================================================================
-// ホーム用: 時間割(astra.timetable.v1) と イベント(astra.events.v1) を
-// localStorage から読み、「次のスケジュール」「本日のイベント」を算出する
-//  ・API/DBは未使用（端末ローカル保存のみ）
-//  ・イベントのキーは event.html と共通
+// ホーム用: 時間割(astra.timetable.v1 / localStorage) と イベント(API /routes/events) を
+// 読み込み、「次のスケジュール」「本日のイベント」を算出する
+//  ・時間割は個人データなので端末保存、イベントはDB(全員で共有)
+//  ・イベントは refreshEvents() で取得してメモリに保持し、各関数はそれを読む
 // =====================================================================
 
-export const EVENT_KEY = 'astra.events.v1';
+export const API_BASE = 'https://astraworks.mydns.jp:3333';
 export const TIMETABLE_KEY = 'astra.timetable.v1';
 
 export interface StoredEvent {
@@ -14,7 +14,7 @@ export interface StoredEvent {
   startAt: string; // datetime-local 形式 (YYYY-MM-DDTHH:mm)
   endAt: string;
   placeId: string | number | null;
-  placeName: string;
+  placeName: string | null;
 }
 
 export interface Period { start: string; end: string; } // "HH:mm"
@@ -55,9 +55,25 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
+// 最後にAPIから取得したイベント（終了から24時間以内のものだけサーバーが返す）
+let eventCache: StoredEvent[] = [];
+
+/** API からイベント一覧を取り直す。失敗したら前回の内容のまま false を返す */
+export async function refreshEvents(): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/routes/events`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const v: unknown = await res.json();
+    if (Array.isArray(v)) eventCache = v as StoredEvent[];
+    return true;
+  } catch (err) {
+    console.error('[home] events API error:', err);
+    return false;
+  }
+}
+
 export function loadEvents(): StoredEvent[] {
-  const v = readJson<unknown>(EVENT_KEY, []);
-  return Array.isArray(v) ? (v as StoredEvent[]) : [];
+  return eventCache;
 }
 
 export function loadTimetable(): Timetable {
@@ -106,7 +122,7 @@ function eventItems(events: StoredEvent[]): ScheduleItem[] {
     .map((e): ScheduleItem => ({
       kind: 'event',
       title: e.title,
-      place: e.placeName,
+      place: e.placeName ?? '',
       placeId: e.placeId ?? null,
       start: new Date(e.startAt),
       end: new Date(e.endAt),
@@ -122,22 +138,6 @@ export function getNextSchedule(now = new Date()): ScheduleItem | null {
   return all[0] ?? null;
 }
 
-/** 終了したイベントを localStorage から自動削除するまでの時間（24時間・event.html と同じ値） */
-export const EVENT_DELETE_MS = 24 * 60 * 60 * 1000;
-
-/** 終了から EVENT_DELETE_MS 経過したイベントを削除。削除件数を返す */
-export function purgeExpiredEvents(now = new Date()): number {
-  const events = loadEvents();
-  const t = now.getTime();
-  const kept = events.filter(e => {
-    const end = new Date(e.endAt).getTime();
-    return isNaN(end) || end + EVENT_DELETE_MS > t;
-  });
-  if (kept.length !== events.length) {
-    try { localStorage.setItem(EVENT_KEY, JSON.stringify(kept)); } catch { /* 容量エラー等は無視 */ }
-  }
-  return events.length - kept.length;
-}
 
 /** 終了したイベントをホームに残しておく時間（1時間） */
 export const ENDED_KEEP_MS = 60 * 60 * 1000;
