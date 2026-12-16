@@ -86,7 +86,7 @@
 //  ・イベントは API /routes/events 経由で DB に保存（全端末で共有）
 //  ・終了から24時間たったイベントはサーバーが返さないので、画面側での削除は不要
 //  ・場所の候補は既存API /routes/places から取得
-//  ・「ナビ開始」は検索画面と同じく 3Dmap.html?to=<place_id>&mode=navigate へ
+//  ・「ナビ開始」は sessionStorage(map_mode=1 / map_place=施設名) を入れて 3Dmap.html へ
 // =====================================================================
 
 const API_BASE = 'https://astraworks.mydns.jp:3333';
@@ -163,7 +163,7 @@ function cardHtml(ev) {
         <p>日時: ${formatPeriod(ev.startAt, ev.endAt)}</p>
         <div class="flex items-center justify-between gap-2">
           <p class="min-w-0 truncate">場所：${esc(ev.placeName ?? '未設定')}</p>
-          ${ev.placeId == null ? '' : `<button data-nav-to="${esc(ev.placeId)}"
+          ${ev.placeId == null ? '' : `<button data-nav-to="${esc(ev.placeId)}" data-place-name="${esc(ev.placeName ?? '')}"
                   class="px-4 py-1.5 rounded-full bg-white border border-brand-200 text-brand-600 text-sm font-medium shadow-sm active:bg-brand-50 shrink-0">
             ナビ開始
           </button>`}
@@ -297,7 +297,11 @@ document.addEventListener('click', (e) => {
 
   const navTo = t.closest('[data-nav-to]');
   if (navTo) {
-    location.href = `${MAP_NAV_PAGE}?to=${encodeURIComponent(navTo.dataset.navTo)}&mode=navigate`;
+    try {
+      sessionStorage.setItem('map_mode', '1');              // 1 = 道案内モード
+      sessionStorage.setItem('map_place', navTo.dataset.placeName || '');
+    } catch { alert('sessionStorageが使えないため遷移できません'); return; }
+    location.href = MAP_NAV_PAGE;
     return;
   }
 

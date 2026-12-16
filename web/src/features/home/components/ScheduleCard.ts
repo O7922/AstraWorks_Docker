@@ -1,4 +1,4 @@
-import { ScheduleItem, esc, hm, dayPrefix, navUrl } from '../lib/schedule';
+import { ScheduleItem, esc, hm, dayPrefix } from '../lib/schedule';
 
 const TIMETABLE_PAGE = '../timetable/timetable.html';
 
@@ -33,8 +33,8 @@ export function ScheduleCard(item: ScheduleItem | null, now = new Date()): strin
     ? `<span class="pill !py-0.5">📘 ${item.periodNo}限</span>`
     : `<span class="pill !py-0.5">🎉 イベント</span>`;
 
-  const routeBtn = item.placeId != null && item.placeId !== ''
-    ? `<button data-nav="${esc(navUrl(item.placeId))}" class="btn-primary w-full mt-4 py-2.5 text-sm">
+  const routeBtn = item.placeId != null && item.placeId !== '' && item.place
+    ? `<button data-guide-place="${esc(item.place)}" class="btn-primary w-full mt-4 py-2.5 text-sm">
          ここへのルートを案内
        </button>`
     : `<button disabled class="w-full mt-4 py-2.5 text-sm rounded-full bg-gray-200 text-gray-500">
