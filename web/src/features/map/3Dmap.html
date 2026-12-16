@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
     <meta charset="utf-8">
+    <script src="/theme/theme.js"></script>
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>GPS 3D Position Viewer</title>
     <style>
@@ -16,6 +17,10 @@
         --topbar-h: 48px;
         --sheet-h: 150px;
     }
+
+    /* ホームのプレビュー(iframe)内ではトップバーを隠して詰める */
+    html.embedded { --topbar-h: 0px; }
+    html.embedded #topBar { display: none; }
 
     html, body {
         margin: 0;
@@ -569,6 +574,8 @@
     body.guiding #ui      { top: calc(var(--topbar-h) + 150px); }
     </style>
 
+    <script>if (window.self !== window.top) document.documentElement.classList.add("embedded");</script>
+    <script src="/mascot/mascot.js"></script>
     <script type="importmap">
     {
         "imports": {
@@ -750,7 +757,7 @@ import { DRACOLoader } from
 //==========================================================
 
 // 「← 屋外画面」を押したときに戻るホーム画面のURL(環境に合わせて変更)
-const HOME_URL = "index.html";
+const HOME_URL = "/features/home/index.html";
 
 // 経路案内の曲がり角判定(度)
 const TURN_STRAIGHT_DEG = 35;   // これ未満は直線扱い
@@ -970,7 +977,8 @@ szInput.addEventListener("input", updatePositionFromManual);
 btnInfo.addEventListener("click", () => infoPanel.classList.toggle("open"));
 
 btnHome.addEventListener("click", () => {
-    location.href = HOME_URL;
+    // アプリ内の別画面から来たなら1つ前へ戻る / 直接開いた時はホームへ
+    location.href = HOME_URL;   // 常にホームへ(履歴に頼らない)
 });
 
 let toastTimer = null;
@@ -1742,6 +1750,7 @@ function showGuidance(remainingM, text) {
     guideTime.textContent = `あと${minutes}分`;
     guideDist.textContent = `残り${Math.round(remainingM)}m`;
     guideText.textContent = text;
+    mascotGuide(remainingM, text);
 }
 
 function showGuideError(text) {
@@ -1750,6 +1759,79 @@ function showGuideError(text) {
     guideText.textContent = text;
     routeInfo.textContent = text;
     routeInfo.classList.add("visible");
+    mascotError(text);
+}
+
+
+//==========================================================
+// マスコット(はちナビくん)の案内
+//  ・本体は /mascot/mascot.js(window.HachiMascot)
+//  ・ホームのプレビュー(iframe)内では出さない
+//==========================================================
+const mascot = (window.self === window.top && window.HachiMascot)
+    ? window.HachiMascot.create({ placement: "map" })
+    : null;
+
+const pad2 = n => String(n).padStart(2, "0");
+
+// 案内していない時に順番に話す内容
+function mascotIdleMessages() {
+    const now = new Date();
+    return [
+        { text: "右下の行き先ボタンから\n目的地をえらんでね！案内するよ。" },
+        { text: `今は **${now.getHours()}:${pad2(now.getMinutes())}** だよ。` },
+        { text: "迷ったら ◎ ボタンで\n現在地にもどれるよ。" },
+    ];
+}
+if (mascot) {
+    mascot.setMessages(mascotIdleMessages, 8000);
+    setInterval(() => mascot.refresh(), 30_000);
+}
+
+// 案内シートの実際の高さを --sheet-h に反映(ハチや右下ボタンが隠れないように)
+if (window.ResizeObserver) {
+    new ResizeObserver(() => {
+        const h = guideSheet.offsetHeight;
+        if (h > 0) document.body.style.setProperty("--sheet-h", `${h}px`);
+    }).observe(guideSheet);
+}
+
+let mascotFreshRoute = false;                 // 案内開始直後の1回目か
+let mascotLastSpoken = { text: "", bucket: -1 };
+
+// 読み上げる距離の区切り(これをまたいだ時だけ話す)
+function distanceBucket(m) {
+    if (m < 5) return 0;
+    if (m <= 30) return 1;
+    if (m <= 50) return 2;
+    if (m <= 100) return 3;
+    return 4 + Math.floor(m / 100);
+}
+
+function mascotGuide(remainingM, text) {
+    if (!mascot || !selectedPlace) return;
+    const name = selectedPlace.name;
+    const head = mascotFreshRoute ? "案内スタート！\n" : "";
+    mascotFreshRoute = false;
+
+    const msg = remainingM < 5
+        ? `とうちゃく〜！\n「${name}」はこのあたりだよ。おつかれさま！`
+        : `${head}「${name}」まで あと **${Math.round(remainingM)}m** だよ！\n` +
+          text.replace(/してください。$/, "してね！").replace(/ください。$/, "ね！");
+
+    // 指示が変わった時か、距離の区切りをまたいだ時だけ読み上げる
+    const bucket = distanceBucket(remainingM);
+    const changed = text !== mascotLastSpoken.text || bucket !== mascotLastSpoken.bucket;
+    if (changed) mascotLastSpoken = { text, bucket };
+    mascot.say(msg, { pin: true, speak: changed, animate: changed });
+}
+
+function mascotError(text) {
+    if (!mascot || !selectedPlace) return;
+    const friendly = text.startsWith("到達不可")
+        ? "そこまでの道が見つからないみたい…"
+        : text;
+    mascot.say(`ごめんね…\n${friendly}`, { pin: true, speak: true });
 }
 
 
@@ -1930,6 +2012,9 @@ function selectDestination(place) {
 
     setDestPinAt(getPlaceCenter(place));
     pendingAlign = true;
+    mascotFreshRoute = true;
+    mascotLastSpoken = { text: "", bucket: -1 };
+    if (mascot) mascot.say(`「${place.name}」までの道を\nさがしてるよ…`, { pin: true });
     computeRouteToSelectedPlace();
 
     if (routeRecalcTimer) clearInterval(routeRecalcTimer);
@@ -1956,6 +2041,7 @@ function clearDestination() {
 
     guideSheet.classList.remove("visible");
     document.body.classList.remove("guiding");
+    if (mascot) mascot.release();   // 案内終了 → いつもの話題に戻る
 }
 
 btnRoute.addEventListener("click", clearDestination);
