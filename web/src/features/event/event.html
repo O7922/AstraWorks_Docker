@@ -83,15 +83,14 @@
 <script type="module">
 // =====================================================================
 // イベント画面（event.html 単体で完結）
-//  ・イベントは端末の localStorage に保存（API/DBは未変更）
+//  ・イベントは API /routes/events 経由で DB に保存（全端末で共有）
+//  ・終了から24時間たったイベントはサーバーが返さないので、画面側での削除は不要
 //  ・場所の候補は既存API /routes/places から取得
 //  ・「ナビ開始」は検索画面と同じく 3Dmap.html?to=<place_id>&mode=navigate へ
 // =====================================================================
 
 const API_BASE = 'https://astraworks.mydns.jp:3333';
 const MAP_NAV_PAGE = '../map/3Dmap.html';
-const STORAGE_KEY = 'astra.events.v1';
-const DELETE_AFTER_MS = 24 * 60 * 60 * 1000; // 終了から24時間で自動削除（ホームの lib/schedule.ts と同じ値）
 
 const $ = (sel) => document.querySelector(sel);
 const list = $('#event-list');
@@ -103,28 +102,29 @@ const preview = $('#add-preview');
 const placeSelect = form.elements.placeId;
 
 let tab = 'ongoing';
-let events = loadEvents();
+let events = [];
 let places = [];
 let imageDataUrl = null;
 
-// ---------- 保存 ----------
-function loadEvents() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
-  catch { return []; }
+// ---------- API ----------
+const EVENTS_API = `${API_BASE}/routes/events`;
+let loadFailed = false;
+
+async function apiJson(res) {
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+  return body;
 }
-function saveEvents() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
-}
-// 終了から24時間たったイベントを削除（変更があった時だけ保存）
-function purgeExpired(now = Date.now()) {
-  const kept = events.filter(ev => {
-    const end = new Date(ev.endAt).getTime();
-    return isNaN(end) || end + DELETE_AFTER_MS > now;
-  });
-  if (kept.length !== events.length) {
-    events = kept;
-    try { saveEvents(); } catch {}
+// 一覧を取り直して再描画（終了から24時間以内のものだけ返ってくる）
+async function fetchEvents() {
+  try {
+    events = await apiJson(await fetch(EVENTS_API));
+    loadFailed = false;
+  } catch (err) {
+    console.error('[event] events API error:', err);
+    loadFailed = true;
   }
+  render();
 }
 
 // ---------- 表示用 ----------
@@ -162,11 +162,11 @@ function cardHtml(ev) {
         <p class="text-base font-bold">${esc(ev.title)}${ended ? ' <span class="ml-1 align-middle text-[11px] font-normal px-1.5 rounded bg-gray-200 text-gray-500">終了</span>' : ''}</p>
         <p>日時: ${formatPeriod(ev.startAt, ev.endAt)}</p>
         <div class="flex items-center justify-between gap-2">
-          <p class="min-w-0 truncate">場所：${esc(ev.placeName)}</p>
-          <button data-nav-to="${esc(ev.placeId)}"
+          <p class="min-w-0 truncate">場所：${esc(ev.placeName ?? '未設定')}</p>
+          ${ev.placeId == null ? '' : `<button data-nav-to="${esc(ev.placeId)}"
                   class="px-4 py-1.5 rounded-full bg-white border border-brand-200 text-brand-600 text-sm font-medium shadow-sm active:bg-brand-50 shrink-0">
             ナビ開始
-          </button>
+          </button>`}
         </div>
       </div>
     </li>`;
@@ -187,7 +187,9 @@ function render() {
     .sort((a, b) => tab === 'ended' ? b.endAt.localeCompare(a.endAt) : a.startAt.localeCompare(b.startAt));
 
   list.innerHTML = shown.map(cardHtml).join('');
-  const text = shown.length ? '' : `${TAB_LABEL[tab]}イベントはありません`;
+  const text = loadFailed
+    ? 'イベントを取得できませんでした。通信状態を確認してください'
+    : (shown.length ? '' : `${TAB_LABEL[tab]}イベントはありません`);
   message.textContent = text;
   message.classList.toggle('hidden', !text);
 }
@@ -248,7 +250,7 @@ $('#btn-add').addEventListener('click', () => {
 
 $('#add-cancel').addEventListener('click', () => dialog.close());
 
-form.addEventListener('submit', (e) => {
+form.addEventListener('submit', async (e) => {
   e.preventDefault();
   const fd = new FormData(form);
   const startAt = String(fd.get('startAt'));
@@ -260,26 +262,30 @@ form.addEventListener('submit', (e) => {
   if (!place) return showError('場所を選択してください');
 
   const ev = {
-    id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
     title: String(fd.get('title')).trim(),
     startAt, endAt,
     placeId: place.id,
-    placeName: place.name,
     image: imageDataUrl,
   };
 
-  events.push(ev);
+  const submitBtn = $('#add-submit');
+  submitBtn.disabled = true;
   try {
-    saveEvents();
-  } catch {
-    events.pop();
-    return showError('保存容量が足りません。画像を小さくするか、古いイベントを削除してください');
+    await apiJson(await fetch(EVENTS_API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(ev),
+    }));
+  } catch (err) {
+    console.error('[event] POST error:', err);
+    return showError(`登録できませんでした：${err.message}`);
+  } finally {
+    submitBtn.disabled = false;
   }
 
   dialog.close();
-  const st = statusOf(ev);
-  tab = st; // 追加したイベントのタブへ
-  render();
+  tab = statusOf(ev); // 追加したイベントのタブへ
+  await fetchEvents();
 });
 
 // ---------- クリック ----------
@@ -297,9 +303,11 @@ document.addEventListener('click', (e) => {
 
   const del = t.closest('[data-delete]');
   if (del) {
-    events = events.filter(ev => ev.id !== del.dataset.delete);
-    saveEvents();
-    render();
+    if (!confirm('このイベントを削除しますか？（全員の画面から消えます）')) return;
+    fetch(`${EVENTS_API}/${encodeURIComponent(del.dataset.delete)}`, { method: 'DELETE' })
+      .then(apiJson)
+      .catch(err => { console.error('[event] DELETE error:', err); alert(`削除できませんでした：${err.message}`); })
+      .finally(fetchEvents);
     return;
   }
 
@@ -313,10 +321,12 @@ document.addEventListener('click', (e) => {
 });
 
 loadPlaces();
-purgeExpired();
-render();
-// 1分ごとに 自動削除＋タブ振り分け(開催中→終了 など)を更新
-setInterval(() => { purgeExpired(); render(); }, 60_000);
+fetchEvents();
+// 1分ごとに一覧を取り直す（他の端末で追加・削除された分の反映と、開催中→終了 などのタブ振り分け）
+setInterval(fetchEvents, 60_000);
+// 戻るボタンやタブ切り替えで戻ってきた時も取り直す
+window.addEventListener('pageshow', (e) => { if (e.persisted) fetchEvents(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) fetchEvents(); });
 </script>
 </body>
 </html>

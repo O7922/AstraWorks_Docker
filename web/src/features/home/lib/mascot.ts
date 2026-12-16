@@ -2,7 +2,7 @@
 // ホーム画面のマスコット(はちナビくん)
 //  ・本体は public/mascot/mascot.js(index.html で <script> 読み込み)
 //  ・話す内容: 今の時刻 / 次のスケジュール / 本日のイベント
-//  ・データは schedule.ts と同じ localStorage のみ(API/DB 不使用)
+//  ・データは schedule.ts から読む(時間割は端末保存、イベントはAPIから取得済みのもの)
 // =====================================================================
 import { getNextSchedule, getTodayEvents, hm, dayPrefix, navUrl, ScheduleItem } from './schedule';
 

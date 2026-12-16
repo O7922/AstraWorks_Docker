@@ -4,7 +4,7 @@ import { SearchBar }     from '../components/SearchBar';
 import { CategoryRow }   from '../components/CategoryRow';
 import { MapPreview }    from '../components/MapPreview';
 import { BottomNav }     from '../components/BottomNav';
-import { getNextSchedule, getTodayEvents, purgeExpiredEvents } from '../lib/schedule';
+import { getNextSchedule, getTodayEvents, refreshEvents } from '../lib/schedule';
 import { mountHomeMascot } from '../lib/mascot';
 
 export function renderHome(root: HTMLElement): void {
@@ -35,16 +35,19 @@ export function renderHome(root: HTMLElement): void {
   let eventsExpanded = false; // 本日のイベントの開閉状態（再描画しても保持）
   const refresh = () => {
     const now = new Date();
-    purgeExpiredEvents(now); // 終了から24時間たったイベントを自動削除
     scheduleSlot.innerHTML = ScheduleCard(getNextSchedule(now), now);
     eventSlot.innerHTML    = EventCard(getTodayEvents(now), now, eventsExpanded);
   };
-  refresh();
-  mountHomeMascot();                                 // はちナビくん
+  // イベントをAPIから取り直してから再描画
+  const reload = async () => { await refreshEvents(); refresh(); };
+  refresh();                                          // まず時間割だけで表示
+  reload();                                           // イベントが届いたら描き直す
+  mountHomeMascot();                                  // はちナビくん
   setInterval(refresh, 30_000);                       // 時間経過で次の予定へ切替
-  window.addEventListener('pageshow', refresh);      // 戻るボタン(bfcache)で戻った時
-  window.addEventListener('storage', refresh);       // 別タブで編集した時
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  setInterval(reload, 60_000);                        // 他の端末で追加・削除されたイベントを反映
+  window.addEventListener('pageshow', reload);        // 戻るボタン(bfcache)で戻った時
+  window.addEventListener('storage', refresh);        // 別タブで時間割を編集した時
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) reload(); });
 
   // クリック委譲: data-nav 属性を持つ要素のクリックを遷移に変換
   root.addEventListener('click', (e) => {
