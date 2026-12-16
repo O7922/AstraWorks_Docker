@@ -11,9 +11,9 @@ import { fetchPlaces, goMap, MAP_MODE_GUIDE } from '../../../lib/mapNav';
 // 真ん中のカテゴリボタン。keywords は施設名(places.name)の部分一致で探す語
 // 施設名の付け方に合わせて増やしてください
 const CATEGORIES: CategoryItem[] = [
-  { label: 'レストラン', icon: '🍴', keywords: ['レストラン', '食堂', 'カフェ', 'フーズフー'] },
+  { label: 'レストラン', icon: '🍴', keywords: ['レストラン', '食堂', 'カフェ', 'フーズフー', 'FOODS', 'FUU'] },
   { label: 'トイレ',     icon: '🚻', keywords: ['トイレ'] },
-  { label: 'バス',       icon: '🚌', keywords: ['バス'] },
+  { label: 'バス',       icon: '🚌', keywords: ['バス', 'バス停', 'スクールバス'] },
   { label: '図書館',     icon: '📚', keywords: ['図書館'] },
 ];
 
@@ -24,7 +24,7 @@ export function renderHome(root: HTMLElement): void {
       <div id="event-slot"></div>
       ${SearchBar()}
       <div id="category-slot">${CategoryRow(CATEGORIES)}</div>
-      <p id="category-msg" class="hidden -mt-1 px-1 text-xs text-gray-500"></p>
+      <p id="category-msg" class="hidden -mt-1 px-3 py-1.5 rounded-lg bg-brand-50 text-xs text-brand-700"></p>
       ${MapPreview()}
     </main>
     ${BottomNav([
