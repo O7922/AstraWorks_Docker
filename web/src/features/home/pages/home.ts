@@ -12,8 +12,10 @@ import { fetchPlaces, goMap, MAP_MODE_GUIDE } from '../../../lib/mapNav';
 // 施設名の付け方に合わせて増やしてください
 const CATEGORIES: CategoryItem[] = [
   { label: 'レストラン', icon: '🍴', keywords: ['レストラン', '食堂', 'カフェ', 'フーズフー', 'FOODS', 'FUU'] },
-  { label: 'トイレ',     icon: '🚻', keywords: ['トイレ'] },
-  { label: 'バス',       icon: '🚌', keywords: ['バス', 'バス停', 'スクールバス'] },
+  // バス停は行き先ごとに分ける。施設名に「八王子行」「みなみ野行」が入っているものにピンを立てる
+  // （「八王子みなみ野行」には「八王子行」という並びが含まれないので、混ざらない）
+  { label: 'バス停(八王子行)',         icon: '🚌', keywords: ['八王子行'] },
+  { label: 'バス停(八王子みなみ野行)', icon: '🚌', keywords: ['みなみ野行'] },
   { label: '図書館',     icon: '📚', keywords: ['図書館'] },
 ];
 
