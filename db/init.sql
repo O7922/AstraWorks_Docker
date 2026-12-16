@@ -125,4 +125,28 @@ INSERT INTO place_node_link (place_id, node_id) VALUES
 ALTER TABLE place_node_link
   ADD COLUMN is_major TINYINT(1) NOT NULL DEFAULT 0;
 
+
+-- ============================================================
+-- イベントテーブル (routes/events.js 用)
+-- start_at / end_at は DATETIME。タイムゾーン変換を避けるため
+-- フロントの "YYYY-MM-DDTHH:mm" をそのまま保存し、
+-- 取得時は DATE_FORMAT で同じ形式の文字列に戻す。
+-- place_id は places.id を参照。施設が削除されてもイベントは残す(NULLにする)。
+-- image は DataURL(横800pxに縮小済み)をそのまま文字列で保存する。
+-- ============================================================
+CREATE TABLE events (
+    id        INT AUTO_INCREMENT PRIMARY KEY,
+    title     VARCHAR(200) NOT NULL,
+    start_at  DATETIME     NOT NULL,
+    end_at    DATETIME     NOT NULL,
+    place_id  INT          NULL,
+    image     MEDIUMTEXT   NULL,
+    FOREIGN KEY (place_id) REFERENCES places(id) ON DELETE SET NULL,
+    INDEX idx_events_end_at (end_at)
+);
+
+-- 動作確認用サンプル(不要なら削除)
+INSERT INTO events (title, start_at, end_at, place_id, image) VALUES
+('学園祭', '2027-02-10 10:00:00', '2027-02-10 16:00:00', 2, NULL);
+
 ■長坂開発領域
