@@ -5,7 +5,7 @@
 //  ・イベントは refreshEvents() で取得してメモリに保持し、各関数はそれを読む
 // =====================================================================
 
-export const API_BASE = 'https://astraworks.mydns.jp:3333';
+import { API_BASE } from '../../../lib/mapNav';
 export const TIMETABLE_KEY = 'astra.timetable.v1';
 
 export interface StoredEvent {
@@ -181,6 +181,4 @@ export function dayPrefix(d: Date, now = new Date()): string {
   return `${d.getMonth() + 1}/${d.getDate()}(${WEEK[d.getDay()]}) `;
 }
 
-export const MAP_NAV_PAGE = '../map/3Dmap.html';
-export const navUrl = (placeId: string | number) =>
-  `${MAP_NAV_PAGE}?to=${encodeURIComponent(String(placeId))}&mode=navigate`;
+// 3Dマップへの遷移は lib/mapNav.ts の goMap() を使う（sessionStorage で受け渡し）

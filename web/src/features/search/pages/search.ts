@@ -1,7 +1,7 @@
 import { SearchHeader } from '../components/SearchHeader';
 import { SearchResultItem, type SearchResult } from '../components/SearchResultItem';
 
-const API_BASE = 'http://localhost:3000';
+import { fetchPlaces, goMap, MAP_MODE_SEARCH, MAP_MODE_GUIDE } from '../../../lib/mapNav';
 
 async function searchPlaces(q: string): Promise<SearchResult[]> {
   if (!q) return [];
@@ -10,17 +10,18 @@ async function searchPlaces(q: string): Promise<SearchResult[]> {
   const tokens = q.split(/[\s,、　]+/).filter(Boolean);
   if (tokens.length === 0) return [];
 
-  const params = new URLSearchParams();
-  for (const t of tokens) params.append('name', t);
+  const data = await fetchPlaces(tokens);
 
-  const res = await fetch(`${API_BASE}/routes/places?${params}`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const data: Array<{ id: number; name: string }> = await res.json();
-
-  return data.map(d => ({
-    id: String(d.id),
-    displayName: d.name,
-  }));
+  // 同じ施設名は1件にまとめる（3Dマップ側も施設名でまとめて扱うため）
+  const seen = new Set<string>();
+  return data
+    .filter(d => {
+      const name = (d.name || '').trim();
+      if (!name || seen.has(name)) return false;
+      seen.add(name);
+      return true;
+    })
+    .map(d => ({ id: String(d.id), displayName: d.name.trim() }));
 }
 
 export function renderSearch(root: HTMLElement): void {
@@ -105,11 +106,14 @@ export function renderSearch(root: HTMLElement): void {
       }
       return;
     }
+    // 「ナビ開始」→ 道案内モード / 行そのもの → 検索モード（地図でその場所へ移動）
     const navBtn = t.closest<HTMLElement>('[data-nav-to]');
     if (navBtn) {
-      const id = navBtn.dataset.navTo;
-      if (id) location.href = `../map/3Dmap.html?to=${encodeURIComponent(id)}&mode=navigate`;
+      goMap(MAP_MODE_GUIDE, navBtn.dataset.placeName || '');
+      return;
     }
+    const row = t.closest<HTMLElement>('[data-place-name]');
+    if (row) goMap(MAP_MODE_SEARCH, row.dataset.placeName || '');
   });
 }
 
