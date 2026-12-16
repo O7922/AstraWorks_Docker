@@ -1,11 +1,21 @@
 import { ScheduleCard }  from '../components/ScheduleCard';
 import { EventCard }     from '../components/EventCard';
 import { SearchBar }     from '../components/SearchBar';
-import { CategoryRow }   from '../components/CategoryRow';
+import { CategoryRow, type CategoryItem } from '../components/CategoryRow';
 import { MapPreview }    from '../components/MapPreview';
 import { BottomNav }     from '../components/BottomNav';
 import { getNextSchedule, getTodayEvents, refreshEvents } from '../lib/schedule';
 import { mountHomeMascot } from '../lib/mascot';
+import { fetchPlaces, goMap, MAP_MODE_GUIDE } from '../../../lib/mapNav';
+
+// 真ん中のカテゴリボタン。keywords は施設名(places.name)の部分一致で探す語
+// 施設名の付け方に合わせて増やしてください
+const CATEGORIES: CategoryItem[] = [
+  { label: 'レストラン', icon: '🍴', keywords: ['レストラン', '食堂', 'カフェ', 'フーズフー'] },
+  { label: 'トイレ',     icon: '🚻', keywords: ['トイレ'] },
+  { label: 'バス',       icon: '🚌', keywords: ['バス'] },
+  { label: '図書館',     icon: '📚', keywords: ['図書館'] },
+];
 
 export function renderHome(root: HTMLElement): void {
   root.innerHTML = `
@@ -13,12 +23,8 @@ export function renderHome(root: HTMLElement): void {
       <div id="schedule-slot"></div>
       <div id="event-slot"></div>
       ${SearchBar()}
-      ${CategoryRow([
-        { label: 'レストラン', icon: '🍴' },
-        { label: 'トイレ',      icon: '🚻' },
-        { label: 'バス',        icon: '🚌' },
-        { label: '図書館',      icon: '📚' },
-      ])}
+      <div id="category-slot">${CategoryRow(CATEGORIES)}</div>
+      <p id="category-msg" class="hidden -mt-1 px-1 text-xs text-gray-500"></p>
       ${MapPreview()}
     </main>
     ${BottomNav([
@@ -49,8 +55,62 @@ export function renderHome(root: HTMLElement): void {
   window.addEventListener('storage', refresh);        // 別タブで時間割を編集した時
   document.addEventListener('visibilitychange', () => { if (!document.hidden) reload(); });
 
+  // ---------- カテゴリ → 3Dマップ(iframe)にピンを立てる ----------
+  const categorySlot = root.querySelector<HTMLElement>('#category-slot')!;
+  const categoryMsg  = root.querySelector<HTMLElement>('#category-msg')!;
+  const mapFrame = () => root.querySelector<HTMLIFrameElement>('iframe');
+  let activeCategory: string | null = null;
+  let lastPins: { type: 'astra:pins'; label: string; names: string[] } | null = null;
+  let reqNo = 0;
+
+  const sendPins = () => {
+    const win = mapFrame()?.contentWindow;
+    if (win) win.postMessage(lastPins ?? { type: 'astra:pins', label: '', names: [] }, location.origin);
+  };
+  // マップ側の準備ができたら、選択中のカテゴリを送り直す
+  window.addEventListener('message', (e) => {
+    if (e.origin === location.origin && e.data?.type === 'astra:map-ready') sendPins();
+  });
+  const setMsg = (text: string) => {
+    categoryMsg.textContent = text;
+    categoryMsg.classList.toggle('hidden', !text);
+  };
+
+  async function selectCategory(label: string) {
+    const no = ++reqNo;
+    if (activeCategory === label) {          // もう一度押したら解除
+      activeCategory = null; lastPins = null;
+      categorySlot.innerHTML = CategoryRow(CATEGORIES);
+      setMsg(''); sendPins();
+      return;
+    }
+    const cat = CATEGORIES.find(c => c.label === label);
+    if (!cat) return;
+    activeCategory = label;
+    categorySlot.innerHTML = CategoryRow(CATEGORIES, label);
+    setMsg(`${label}を探しています…`);
+    mapFrame()?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    try {
+      const places = await fetchPlaces(cat.keywords);
+      if (no !== reqNo) return;               // 連打したときは最後の1回だけ反映
+      const names = [...new Set(places.map(p => (p.name || '').trim()).filter(Boolean))];
+      lastPins = { type: 'astra:pins', label, names };
+      setMsg(names.length ? `${label}：${names.length}件をマップに表示しています` : `${label}は登録されていません`);
+      sendPins();
+    } catch (err) {
+      if (no !== reqNo) return;
+      console.error('[home] places API error:', err);
+      setMsg('施設データを取得できませんでした。通信状態を確認してください');
+    }
+  }
+
   // クリック委譲: data-nav 属性を持つ要素のクリックを遷移に変換
   root.addEventListener('click', (e) => {
+    const cat = (e.target as HTMLElement).closest<HTMLElement>('[data-category]');
+    if (cat) { selectCategory(cat.dataset.category!); return; }
+    // 「ここへのルートを案内」→ 3Dマップを道案内モードで開く
+    const guide = (e.target as HTMLElement).closest<HTMLElement>('[data-guide-place]');
+    if (guide) { goMap(MAP_MODE_GUIDE, guide.dataset.guidePlace || ''); return; }
     // 本日のイベントの開閉（遷移はしない）
     if ((e.target as HTMLElement).closest('[data-toggle-events]')) {
       eventsExpanded = !eventsExpanded;

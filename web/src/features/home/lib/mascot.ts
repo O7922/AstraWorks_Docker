@@ -4,7 +4,8 @@
 //  ・話す内容: 今の時刻 / 次のスケジュール / 本日のイベント
 //  ・データは schedule.ts から読む(時間割は端末保存、イベントはAPIから取得済みのもの)
 // =====================================================================
-import { getNextSchedule, getTodayEvents, hm, dayPrefix, navUrl, ScheduleItem } from './schedule';
+import { getNextSchedule, getTodayEvents, hm, dayPrefix, ScheduleItem } from './schedule';
+import { goMap, MAP_MODE_GUIDE } from '../../../lib/mapNav';
 
 interface MascotMessage {
   text: string;
@@ -30,8 +31,8 @@ function greeting(h: number): string {
 }
 
 function routeAction(item: ScheduleItem): MascotMessage['action'] {
-  if (item.placeId == null || item.placeId === '') return undefined;
-  return { label: '▶ ここへ案内', onClick: () => { location.href = navUrl(item.placeId!); } };
+  if (item.placeId == null || item.placeId === '' || !item.place) return undefined;
+  return { label: '▶ ここへ案内', onClick: () => goMap(MAP_MODE_GUIDE, item.place) };
 }
 
 function timeMessage(now: Date): MascotMessage {
