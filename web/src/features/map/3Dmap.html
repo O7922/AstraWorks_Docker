@@ -460,6 +460,8 @@
         font-weight: bold;
         text-shadow: 0 0 2px #000;
     }
+    .major-label.p2 { border-color: #cccc66; font-size: 11px; font-weight: normal; }
+    .major-label.p3 { border-color: #888;    font-size: 10px; font-weight: normal; opacity: .9; }
 
     /* ---------- 入力欄の×(クリア)ボタン ---------- */
     .clearBtn {
@@ -1170,19 +1172,29 @@ async function loadPlacesAndLinks() {
 
 const labelLayer = document.getElementById("labelLayer");
 const MAJOR_API_URL = "https://astraworks.mydns.jp:3333/routes/place_node/majors";
-const MAJOR_LABEL_Y_OFFSET = 6;     // ノードの少し上に表示(m)
+//const MAJOR_LABEL_Y_OFFSET = 6;     // ノードの少し上に表示(m)
 
-const majorNames = new Map();   // nodeId -> string[]
+// 優先度: -1=ラベルなし / 1=常に表示 / 2,3=引きで見ると非表示(数字が大きいほど早く消える)
+// カメラ〜ノード間の距離の閾値(m)。エディタと同じ値。見え方に合わせて調整してください
+const LABEL_DIST = { 1: Infinity, 2: 1200, 3: 600 };
+
+const majorNames = new Map();   // nodeId -> [{name, priority}]
 const labelEls = new Map();     // nodeId -> HTMLElement
 
-function setMajorNames(nodeId, names) {
-    if (!names.length) {
+// サーバの行から優先度を取り出す(旧形式 is_major のみの場合は 1 / -1 に変換)
+function placePriority(p) {
+    const v = Number(p.is_major);
+    return (v === 1 || v === 2 || v === 3) ? v : -1;
+}
+
+function setMajorNames(nodeId, items) {
+    if (!items.length) {
         majorNames.delete(nodeId);
         const el = labelEls.get(nodeId);
         if (el) { el.remove(); labelEls.delete(nodeId); }
         return;
     }
-    majorNames.set(nodeId, names);
+    majorNames.set(nodeId, items);
     let el = labelEls.get(nodeId);
     if (!el) {
         el = document.createElement("div");
@@ -1190,7 +1202,7 @@ function setMajorNames(nodeId, names) {
         labelLayer.appendChild(el);
         labelEls.set(nodeId, el);
     }
-    el.textContent = names.join(" / ");
+    el._text = null;   // 次回updateLabelsで再描画させる
 }
 
 async function loadMajorLabels() {
@@ -1201,30 +1213,25 @@ async function loadMajorLabels() {
 
         const map = new Map();
         rows.forEach(r => {
+            const priority = placePriority(r);
+            if (priority < 0) return;               // ラベルなし
             if (!map.has(r.node_id)) map.set(r.node_id, []);
-            map.get(r.node_id).push(r.name);
+            map.get(r.node_id).push({ name: r.name, priority });
         });
 
         for (const id of [...majorNames.keys()]) {
             if (!map.has(id)) setMajorNames(id, []);
         }
-        map.forEach((names, id) => setMajorNames(id, names));
+        map.forEach((items, id) => setMajorNames(id, items));
     } catch (e) {
         console.error("主要建物ラベルの読み込みに失敗しました:", e);
     }
 }
 
-const _lblCam = new THREE.Vector3();
-const LABEL_MIN_DEPTH = 0.5;     // カメラに近すぎる点は描かない(m)
-const LABEL_ROOF_MARGIN = 2;     // 屋根からの余白(m)
-const LABEL_SCREEN_MARGIN = 120; // 画面外でもこのpx以内なら描く
-
-const LABEL_SEARCH_RADIUS = 15;  // ノードの周囲この範囲(m)で最も高い所を探す
-const LABEL_SEARCH_STEP   = 3;   // サンプリング間隔(m)
 const LABEL_LIFT = 8;   // 地面(屋根)からラベルまでの高さ(m)
 const _lblV = new THREE.Vector3();
 
-// マーカーと同じ方式: X,Zの真上からレイ → 交点 の少し上
+// マーカーと同じ方式: X,Zの真上からレイ → 交点の少し上
 let anchorBudget = 3;   // 1フレームに新規計算するラベル数
 
 function getLabelAnchor(id, pos) {
@@ -1243,7 +1250,6 @@ function getLabelAnchor(id, pos) {
 
 // 確認用の表示(情報パネルの下)
 const lblDebug = document.createElement("div");
-
 lblDebug.style.cssText = "margin-top:3px;font-size:8px;color:#8ff;white-space:pre-line";
 infoPanel.appendChild(lblDebug);
 let _dbgCount = 0;
@@ -1256,7 +1262,23 @@ function updateLabels() {
     let first = true;
     for (const [id, el] of labelEls) {
         const pos = nodePositions.get(id);
-        if (!pos) { el.style.display = "none"; continue; }
+        const items = majorNames.get(id);
+        if (!pos || !items) { el.style.display = "none"; continue; }
+
+        // カメラとの距離に応じて、表示してよい施設名だけ残す
+        // (レイキャストを避けるため、距離はノード位置で判定する)
+        const dist = camera.position.distanceTo(pos);
+        const visible = items.filter(it => dist <= LABEL_DIST[it.priority]);
+        if (!visible.length) { el.style.display = "none"; continue; }
+
+        // テキストと見た目は変化したときだけ更新
+        const text = visible.map(it => it.name).join(" / ");
+        if (el._text !== text) {
+            el.textContent = text;
+            el._text = text;
+            const top = Math.min(...visible.map(it => it.priority));
+            el.className = "major-label p" + top;
+        }
 
         const anchor = getLabelAnchor(id, pos);
         _lblV.copy(anchor).project(camera);
@@ -1278,9 +1300,7 @@ function updateLabels() {
         if (first && ++_dbgCount % 10 === 0) {
             lblDebug.textContent =
                 `L:${el.textContent}\n` +
-                `node ${pos.x.toFixed(1)},${pos.y.toFixed(1)},${pos.z.toFixed(1)}\n` +
-                `anch ${anchor.x.toFixed(1)},${anchor.y.toFixed(1)},${anchor.z.toFixed(1)}\n` +
-                `cam  ${camera.position.x.toFixed(0)},${camera.position.y.toFixed(0)},${camera.position.z.toFixed(0)}\n` +
+                `dist ${dist.toFixed(0)}\n` +
                 `scr  ${sx.toFixed(0)},${sy.toFixed(0)} z${_lblV.z.toFixed(4)}`;
         }
         first = false;
