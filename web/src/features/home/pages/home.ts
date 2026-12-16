@@ -5,10 +5,11 @@ import { CategoryRow }   from '../components/CategoryRow';
 import { MapPreview }    from '../components/MapPreview';
 import { BottomNav }     from '../components/BottomNav';
 import { getNextSchedule, getTodayEvents, purgeExpiredEvents } from '../lib/schedule';
+import { mountHomeMascot } from '../lib/mascot';
 
 export function renderHome(root: HTMLElement): void {
   root.innerHTML = `
-    <main class="mx-auto max-w-md md:max-w-2xl lg:max-w-4xl px-4 pt-4 pb-24 space-y-3">
+    <main class="mx-auto max-w-md md:max-w-2xl lg:max-w-4xl px-4 pt-4 pb-44 space-y-3">
       <div id="schedule-slot"></div>
       <div id="event-slot"></div>
       ${SearchBar()}
@@ -39,6 +40,7 @@ export function renderHome(root: HTMLElement): void {
     eventSlot.innerHTML    = EventCard(getTodayEvents(now), now, eventsExpanded);
   };
   refresh();
+  mountHomeMascot();                                 // はちナビくん
   setInterval(refresh, 30_000);                       // 時間経過で次の予定へ切替
   window.addEventListener('pageshow', refresh);      // 戻るボタン(bfcache)で戻った時
   window.addEventListener('storage', refresh);       // 別タブで編集した時

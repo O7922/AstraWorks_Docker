@@ -7,9 +7,6 @@ export function MapPreview(): string {
         title="3Dマップ"
         loading="lazy"
       ></iframe>
-      <button class="btn-primary absolute bottom-3 right-3 px-4 py-2 text-xs">
-        ▲ ナビ開始
-      </button>
     </section>
   `;
 }
