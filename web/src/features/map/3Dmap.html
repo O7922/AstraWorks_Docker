@@ -21,6 +21,9 @@
     /* ホームのプレビュー(iframe)内ではトップバーを隠して詰める */
     html.embedded { --topbar-h: 0px; }
     html.embedded #topBar { display: none; }
+    /* 埋め込み(iframe)内では検索バーと×ボタンも隠す */
+    html.embedded #searchBar,
+    html.embedded #focusClear { display: none !important; }
 
     html, body {
         margin: 0;
@@ -588,9 +591,6 @@
     }
     body.has-focus:not(.guiding) #focusClear { display: block; }
     body.has-focus #searchBar { padding-right: 48px; }
-    /* 他のHTMLから呼ばれた時は検索バーと×ボタンを出さない */
-    body.from-link #searchBar,
-    body.from-link #focusClear { display: none !important; }
     </style>
 
     <script>if (window.self !== window.top) document.documentElement.classList.add("embedded");</script>
@@ -2410,8 +2410,6 @@ function readNavParams() {
 }
 
 const pendingNav = readNavParams();
-// 他のHTMLから呼ばれた場合は上部の検索バーを隠す(案内終了後も隠したまま)
-if (pendingNav) document.body.classList.add("from-link");
 
 // ノード・施設データの読み込み完了後に1回だけ実行
 function applyPendingNavigation() {
