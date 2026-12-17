@@ -544,6 +544,38 @@
     /* カードが高いので情報ボタン/パネルを下げる */
     body.guiding #btnInfo { top: calc(var(--topbar-h) + 120px); }
     body.guiding #ui      { top: calc(var(--topbar-h) + 150px); }
+    /* ---------- 宛先の強調表示 ---------- */
+    body.has-focus #labelLayer .major-label,
+    body.has-focus #labelLayer .cat-pin { opacity: .3; }
+    #labelLayer .cat-pin.is-focus { display: none !important; }
+
+    .focus-pin {
+        position: absolute; left: 0; top: 0;
+        transform: translate(-50%, -100%);
+        display: flex; flex-direction: column; align-items: center;
+        z-index: 80;
+    }
+    .focus-pin span {
+        margin-bottom: 6px;
+        padding: 3px 9px;
+        border: 3px solid #e60000; border-radius: 6px;
+        background: #fff; color: #202124;
+        font-size: 13px; font-weight: bold; white-space: nowrap;
+    }
+    .focus-pin svg { width: 28px; height: 40px; color: #ea4335; filter: drop-shadow(0 2px 2px rgba(0,0,0,.5)); }
+
+    #focusClear {
+        position: absolute;
+        left: calc(50% + min(46vw, 210px) - 40px);
+        top: calc(var(--topbar-h) + 16px);
+        z-index: 151;
+        width: 32px; height: 32px;
+        display: none;
+        border: none; border-radius: 50%;
+        background: transparent; font-size: 20px; cursor: pointer;
+    }
+    body.has-focus:not(.guiding) #focusClear { display: block; }
+    body.has-focus #searchBar { padding-right: 48px; }
     </style>
 
     <script>if (window.self !== window.top) document.documentElement.classList.add("embedded");</script>
@@ -588,6 +620,7 @@
     <span id="searchBarIcon">🔍</span>
     <span id="searchBarText">検索</span>
 </button>
+<button id="focusClear" type="button" aria-label="検索結果の表示を解除">×</button>
 <!-- 経路案内中のトップカード -->
 <div id="routeBar" role="button" tabindex="0" aria-label="目的地を変更">
     <div class="rbRow">
@@ -1711,6 +1744,71 @@ function renderPlaceList(container, query, onPick, selectedId) {
 // 建物検索モード(検索バー → 一覧 → 確定でカメラ移動)
 //==========================================================
 
+// ---------- 宛先の強調表示(ピン + 赤枠ラベル) ----------
+let focusPins = [];      // { id, el, anchor }
+let focusName = null;
+let focusKey = "";
+
+function clearFocus() {
+    focusPins.forEach(p => p.el.remove());
+    focusPins = [];
+    focusName = null;
+    focusKey = "";
+    document.body.classList.remove("has-focus");
+}
+
+function setFocus(name, nodeIds) {
+    const ids = [...nodeIds].filter(id => nodePositions.has(id));
+    const key = name + "|" + ids.join(",");
+    if (key === focusKey) return;
+    clearFocus();
+    if (!ids.length) return;
+
+    focusKey = key;
+    focusName = normalizePlaceName(name);
+    ids.forEach(id => {
+        const el = document.createElement("div");
+        el.className = "focus-pin";
+        el.innerHTML = `<span></span><svg viewBox="5 2 14 20" fill="currentColor"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>`;
+        el.querySelector("span").textContent = name;
+        el.style.display = "none";
+        labelLayer.appendChild(el);
+        focusPins.push({ id, el, anchor: null });
+    });
+    document.body.classList.add("has-focus");
+}
+
+const _focusV = new THREE.Vector3();
+
+function updateFocusPins() {
+    catPins.forEach(p => p.el.classList.toggle("is-focus", p.el.textContent.trim() === focusName));
+    if (!terrain) return;
+
+    for (const p of focusPins) {
+        const normal = labelEls.get(p.id);
+        if (normal) normal.style.display = "none";
+
+        if (!p.anchor) {
+            const pos = nodePositions.get(p.id);
+            const hit = castDown(pos.x, pos.z);
+            p.anchor = new THREE.Vector3(pos.x, (hit ? hit.y : pos.y) + 1, pos.z);
+        }
+        _focusV.copy(p.anchor).project(camera);
+        if (_focusV.z > 1) { p.el.style.display = "none"; continue; }
+
+        p.el.style.display = "flex";
+        p.el.style.left = `${(_focusV.x * 0.5 + 0.5) * innerWidth}px`;
+        p.el.style.top  = `${(-_focusV.y * 0.5 + 0.5) * innerHeight}px`;
+    }
+}
+
+function resetSearchFocus() {
+    clearFocus();
+    searchBarText.textContent = "検索";
+    searchBarText.classList.remove("filled");
+}
+document.getElementById("focusClear").addEventListener("click", resetSearchFocus);
+
 function renderSearchScreenList() {
     updateClearButtons();
     renderPlaceList(searchScreenList, searchScreenInput.value, focusOnPlace);
@@ -1753,6 +1851,7 @@ function focusOnPlace(place) {
         return;
     }
 
+    setFocus(place.name, place.nodeIds);
     searchBarText.textContent = place.name;
     searchBarText.classList.add("filled");
     closeSearchScreen();
@@ -1812,6 +1911,7 @@ destClear.addEventListener("click", () => {
 
 function selectDestination(place) {
     selectedPlace = place;
+    setFocus(place.name, place.nodeIds);
     lastRouteStartId = null;   // キャッシュ無効化
     lastRoutePlaceId = null;
     destInput.value = place.name;
@@ -1835,6 +1935,7 @@ function selectDestination(place) {
 }
 
 function clearDestination() {
+    resetSearchFocus();
     selectedPlace = null;
     lastRouteStartId = null;
     lastRoutePlaceId = null;
@@ -1935,6 +2036,7 @@ function computeRouteToSelectedPlace() {
     }
 
     buildRoutePathRibbon(path);
+        setFocus(selectedPlace.name, [bestEndId]);
         if (pendingAlign) {
         pendingAlign = false;
         alignCameraToPath(path);
@@ -2417,6 +2519,99 @@ window.addEventListener("pagehide", () => {
 
 
 //==========================================================
+// カテゴリのピン表示（ホームのカテゴリボタンから postMessage で受け取る）
+//   受け取る形: { type: "astra:pins", label: "トイレ", names: ["1Fトイレ", ...] }
+//   names は /routes/places の施設名。空ならピンを消す
+//   施設・ノードの読み込み前に届いた場合は、読み込み後に表示する
+//==========================================================
+
+const catPinStyle = document.createElement("style");
+catPinStyle.textContent = `
+.cat-pin { position:absolute; left:0; top:0; transform:translate(-50%,-100%);
+           display:flex; flex-direction:column; align-items:center; pointer-events:none; z-index:60; }
+.cat-pin svg { width:30px; height:30px; color:#e53935; filter:drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+.cat-pin span { background:#e53935; color:#fff; font-size:11px; font-weight:bold;
+                padding:1px 6px; border-radius:4px; white-space:nowrap; margin-bottom:2px; }`;
+document.head.appendChild(catPinStyle);
+
+const CAT_PIN_LIFT = 2;        // 地面からピンの先までの高さ(m)
+let catPins = [];              // { el, anchor: Vector3 }
+let pendingPins = null;
+const _pinV = new THREE.Vector3();
+
+function clearCategoryPins() {
+    catPins.forEach(p => p.el.remove());
+    catPins = [];
+}
+
+function showCategoryPins(msg) {
+    clearCategoryPins();
+    const names = new Set((msg.names || []).map(normalizePlaceName).filter(Boolean));
+    if (!names.size) return;
+
+    const centers = [];
+    placesList
+        .filter(p => names.has(normalizePlaceName(p.name)))
+        .forEach(p => {
+            const c = getPlaceCenter(p);
+            if (!c) return;                               // ノード未紐づけの施設は出さない
+            const hit = terrain ? castDown(c.x, c.z) : null;
+            const anchor = new THREE.Vector3(c.x, (hit ? hit.y : c.y) + CAT_PIN_LIFT, c.z);
+            const el = document.createElement("div");
+            el.className = "cat-pin";
+            el.innerHTML = `<span></span>${PIN_SVG}`;
+            el.querySelector("span").textContent = p.name;
+            labelLayer.appendChild(el);
+            catPins.push({ el, anchor });
+            centers.push(c);
+        });
+
+    if (!catPins.length) {
+        showToast(`${msg.label || "施設"}の位置データがありません`);
+        return;
+    }
+    // ピン全体の真ん中へカメラを移動
+    const avg = centers.reduce((a, c) => a.add(c), new THREE.Vector3()).multiplyScalar(1 / centers.length);
+    flyTo(avg);
+}
+
+function updateCategoryPins() {
+    requestAnimationFrame(updateCategoryPins);
+
+    // データがそろったら、待っていたピンを表示
+    if (pendingPins && placesList.length && nodePositions.size && offset.lengthSq() > 0) {
+        const m = pendingPins;
+        pendingPins = null;
+        showCategoryPins(m);
+    }
+
+    for (const p of catPins) {
+        _pinV.copy(p.anchor).project(camera);
+        const sx = (_pinV.x * 0.5 + 0.5) * innerWidth;
+        const sy = (-_pinV.y * 0.5 + 0.5) * innerHeight;
+        if (_pinV.z > 1 || Math.abs(sx) > innerWidth * 2 || Math.abs(sy) > innerHeight * 2) {
+            p.el.style.display = "none";
+            continue;
+        }
+        p.el.style.display = "flex";
+        p.el.style.left = `${sx}px`;
+        p.el.style.top  = `${sy}px`;
+    }
+}
+requestAnimationFrame(updateCategoryPins);
+
+window.addEventListener("message", (e) => {
+    if (e.origin !== location.origin) return;
+    if (!e.data || e.data.type !== "astra:pins") return;
+    pendingPins = e.data;      // 表示は updateCategoryPins でデータがそろってから
+});
+// ホームの iframe の中なら「準備できた」と親に知らせる（選択中のカテゴリを送り直してもらう）
+if (window.parent !== window) {
+    window.parent.postMessage({ type: "astra:map-ready" }, location.origin);
+}
+
+
+//==========================================================
 // リサイズ・アニメーションループ
 //==========================================================
 
@@ -2433,6 +2628,7 @@ function animate() {
     renderer.render(scene, camera);
     if (hasIntersection) updateMarkerScreenPosition();
     updateLabels();
+    updateFocusPins();
     updateCompass();   // ← 追加
 }
 
