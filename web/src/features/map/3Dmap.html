@@ -588,6 +588,9 @@
     }
     body.has-focus:not(.guiding) #focusClear { display: block; }
     body.has-focus #searchBar { padding-right: 48px; }
+    /* 他のHTMLから呼ばれた時は検索バーと×ボタンを出さない */
+    body.from-link #searchBar,
+    body.from-link #focusClear { display: none !important; }
     </style>
 
     <script>if (window.self !== window.top) document.documentElement.classList.add("embedded");</script>
@@ -1294,6 +1297,11 @@ async function loadMajorLabels() {
             if (!map.has(id)) setMajorNames(id, []);
         }
         map.forEach((items, id) => setMajorNames(id, items));
+        // ラベルが後から届いた場合、検索中のピン位置を再計算する
+        if (focusName && !selectedPlace) {
+            const p = placesList.find(x => normalizePlaceName(x.name) === focusName);
+            if (p) { focusKey = ""; setFocus(p.name, p.nodeIds); }
+        }
     } catch (e) {
         console.error("主要建物ラベルの読み込みに失敗しました:", e);
     }
@@ -1797,22 +1805,42 @@ function clearFocus() {
 
 function setFocus(name, nodeIds) {
     const ids = [...nodeIds].filter(id => nodePositions.has(id));
-    const key = name + "|" + ids.join(",");
+    const normName = normalizePlaceName(name);
+
+    // この施設名のラベルが付いているノードを優先する
+    const labeled = ids.filter(id =>
+        (majorNames.get(id) || []).some(it => normalizePlaceName(it.name) === normName)
+    );
+
+    let targetId = null;   // ラベル付きノードならそのID、平均位置ならnull
+    let targetPos = null;
+    if (labeled.length) {
+        targetId = labeled[0];
+        targetPos = nodePositions.get(targetId).clone();
+    } else if (ids.length) {
+        targetPos = new THREE.Vector3();
+        ids.forEach(id => targetPos.add(nodePositions.get(id)));
+        targetPos.multiplyScalar(1 / ids.length);
+    }
+
+    const key = targetPos
+        ? `${name}|${targetId === null ? "avg" : targetId}|${targetPos.x.toFixed(2)},${targetPos.z.toFixed(2)}`
+        : "";
     if (key === focusKey) return;
     clearFocus();
-    if (!ids.length) return;
+    if (!targetPos) return;
 
     focusKey = key;
-    focusName = normalizePlaceName(name);
-    ids.forEach(id => {
-        const el = document.createElement("div");
-        el.className = "focus-pin";
-        el.innerHTML = `<span></span><svg viewBox="5 2 14 20" fill="currentColor"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>`;
-        el.querySelector("span").textContent = name;
-        el.style.display = "none";
-        labelLayer.appendChild(el);
-        focusPins.push({ id, el, anchor: null });
-    });
+    focusName = normName;
+
+    const el = document.createElement("div");
+    el.className = "focus-pin";
+    el.innerHTML = `<span></span><svg viewBox="5 2 14 20" fill="currentColor"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>`;
+    el.querySelector("span").textContent = name;
+    el.style.display = "none";
+    labelLayer.appendChild(el);
+    focusPins.push({ id: targetId, pos: targetPos, el, anchor: null });
+
     document.body.classList.add("has-focus");
 }
 
@@ -1827,7 +1855,7 @@ function updateFocusPins() {
         if (normal) normal.style.display = "none";
 
         if (!p.anchor) {
-            const pos = nodePositions.get(p.id);
+            const pos = p.pos;
             const hit = castDown(pos.x, pos.z);
             p.anchor = new THREE.Vector3(pos.x, (hit ? hit.y : pos.y) + 1, pos.z);
         }
@@ -2075,7 +2103,7 @@ function computeRouteToSelectedPlace() {
     }
 
     buildRoutePathRibbon(path);
-        setFocus(selectedPlace.name, [bestEndId]);
+        setFocus(selectedPlace.name, selectedPlace.nodeIds);
         if (pendingAlign) {
         pendingAlign = false;
         alignCameraToPath(path);
@@ -2382,6 +2410,8 @@ function readNavParams() {
 }
 
 const pendingNav = readNavParams();
+// 他のHTMLから呼ばれた場合は上部の検索バーを隠す(案内終了後も隠したまま)
+if (pendingNav) document.body.classList.add("from-link");
 
 // ノード・施設データの読み込み完了後に1回だけ実行
 function applyPendingNavigation() {
