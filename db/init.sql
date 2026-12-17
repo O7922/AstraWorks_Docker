@@ -6,8 +6,7 @@ CREATE TABLE places (
 INSERT INTO places (name) VALUES
 ('301教室'),
 ('302教室'),
-('303教室'),
-('迫真空手部');
+('303教室');
 
 CREATE TABLE users (
     id INT AUTO_INCREMENT PRIMARY KEY,
