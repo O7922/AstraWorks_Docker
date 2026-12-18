@@ -1,3 +1,4 @@
+import { icon } from '../../../lib/icons';
 import { ScheduleItem, esc, hm, dayPrefix } from '../lib/schedule';
 
 const TIMETABLE_PAGE = '../timetable/timetable.html';
@@ -6,7 +7,7 @@ export function ScheduleCard(item: ScheduleItem | null, now = new Date()): strin
   const editLink = `
     <button data-nav="${TIMETABLE_PAGE}"
             class="absolute top-3 right-3 text-xs text-brand-600 px-2 py-1 rounded-full hover:bg-brand-50">
-      🗓 時間割
+      ${icon('calendar')} 時間割
     </button>`;
 
   if (!item) {
@@ -30,8 +31,8 @@ export function ScheduleCard(item: ScheduleItem | null, now = new Date()): strin
     : `${dayPrefix(item.start, now)}${hm(item.start)}〜（開始）`;
 
   const badge = item.kind === 'class'
-    ? `<span class="pill !py-0.5">📘 ${item.periodNo}限</span>`
-    : `<span class="pill !py-0.5">🎉 イベント</span>`;
+    ? `<span class="pill !py-0.5">${icon('bookOpen')} ${item.periodNo}限</span>`
+    : `<span class="pill !py-0.5">${icon('star')} イベント</span>`;
 
   const routeBtn = item.placeId != null && item.placeId !== '' && item.place
     ? `<button data-guide-place="${esc(item.place)}" class="btn-primary w-full mt-4 py-2.5 text-sm">

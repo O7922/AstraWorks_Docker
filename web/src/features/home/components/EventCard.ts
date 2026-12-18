@@ -1,4 +1,5 @@
 import { ScheduleItem, esc, hm } from '../lib/schedule';
+import { icon } from '../../../lib/icons';
 
 const EVENT_PAGE = '../event/event.html';
 const COLLAPSED_COUNT = 2; // 閉じている時に見せる件数
@@ -23,7 +24,7 @@ function row(ev: ScheduleItem, now: Date): string {
 export function EventCard(events: ScheduleItem[], now = new Date(), expanded = false): string {
   const header = `
     <div data-nav="${EVENT_PAGE}" class="flex items-center gap-3 cursor-pointer">
-      <span class="text-2xl">🍽</span>
+      <span class="text-2xl text-brand-600">${icon('star')}</span>
       <h2 class="text-sm font-semibold">本日のイベント</h2>
       ${events.length ? `<span class="text-xs px-2 rounded-full bg-brand-100 text-brand-700">${events.length}件</span>` : ''}
       <span class="ml-auto text-brand-400 text-lg">›</span>

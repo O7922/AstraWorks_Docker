@@ -7,15 +7,16 @@ import { BottomNav }     from '../components/BottomNav';
 import { getNextSchedule, getTodayEvents, refreshEvents } from '../lib/schedule';
 import { mountHomeMascot } from '../lib/mascot';
 import { goMap, MAP_MODE_GUIDE } from '../../../lib/mapNav';
+import { icon } from '../../../lib/icons';
 
 // 真ん中のカテゴリボタン。押すと 3Dマップ(iframe) に { type: "astra:focus", name } を送り、
 // マップ側が検索と同じ動き（ピン＋赤枠＋カメラ移動）をする。name は施設名(places.name)
 // 全角/半角のカッコや空白の違いはマップ側で吸収される
 const CATEGORIES: CategoryItem[] = [
-  { label: 'レストラン',               icon: '🍴', place: 'FOODS FUU' },
-  { label: 'バス停(八王子行)',         icon: '🚌', place: 'バス停（八王子行）' },
-  { label: 'バス停(八王子みなみ野行)', icon: '🚌', place: 'バス停（八王子みなみ野行）' },
-  { label: '図書館',                   icon: '📚', place: '図書館棟' },
+  { label: 'レストラン',               icon: icon('utensils'), place: 'FOODS FUU' },
+  { label: 'バス停(八王子行)',         icon: icon('bus'), place: 'バス停（八王子行）' },
+  { label: 'バス停(八王子みなみ野行)', icon: icon('bus'), place: 'バス停（八王子みなみ野行）' },
+  { label: '図書館',                   icon: icon('book'), place: '図書館棟' },
 ];
 
 export function renderHome(root: HTMLElement): void {
@@ -29,10 +30,10 @@ export function renderHome(root: HTMLElement): void {
       ${MapPreview()}
     </main>
     ${BottomNav([
-      { label: 'ホーム',   icon: '🏠', active: true,  href: '../home/index.html' },
-      { label: 'マップ',   icon: '🗺',  active: false, href: '../map/3Dmap.html' },
-      { label: 'イベント', icon: '📅', active: false, href: '../event/event.html' },
-      { label: '設定',     icon: '⚙️', active: false, href: '../settings/settings.html' },
+      { label: 'ホーム',   icon: icon('home', '1.5em'), active: true,  href: '../home/index.html' },
+      { label: 'マップ',   icon: icon('map', '1.5em'),  active: false, href: '../map/3Dmap.html' },
+      { label: 'イベント', icon: icon('calendar', '1.5em'), active: false, href: '../event/event.html' },
+      { label: '設定',     icon: icon('settings', '1.5em'), active: false, href: '../settings/settings.html' },
     ])}
   `;
 

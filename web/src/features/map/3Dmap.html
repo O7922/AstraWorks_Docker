@@ -88,8 +88,9 @@
     }
     #searchBarIcon {
         flex: none;
-        font-size: 22px;
         line-height: 1;
+        color: #5f6368;
+        display: flex;
     }
     #searchBarText { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #searchBarText.filled { color: #000; }
@@ -209,6 +210,35 @@
     #btnCompass svg { width: 26px; height: 26px; will-change: transform; }
     #btnCompass:active { background: #eee; }
     body.guiding #btnCompass { bottom: calc(var(--sheet-h) + 148px); }
+
+    /* 拡大・縮小ボタン(Googleマップ風の縦長ボタン) */
+    #zoomCtl {
+        position: fixed;
+        right: 18px;
+        bottom: 208px;
+        z-index: 120;
+        width: 48px;
+        display: flex;
+        flex-direction: column;
+        background: #fff;
+        border-radius: 16px;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, .5);
+        overflow: hidden;
+        transition: bottom .2s ease;
+    }
+    #zoomCtl button {
+        height: 48px;
+        border: none;
+        background: none;
+        color: #3c4043;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+    }
+    #zoomCtl button + button { border-top: 1px solid #e0e0e0; }
+    #zoomCtl button:active { background: #eee; }
+    body.guiding #zoomCtl { bottom: calc(var(--sheet-h) + 208px); }
 
     #btnLocate svg {
         width: 24px;
@@ -633,7 +663,7 @@
 
 <!-- 検索バー(場所検索モード) -->
 <button id="searchBar" type="button">
-    <span id="searchBarIcon">🔍</span>
+    <span id="searchBarIcon"><svg viewBox="0 0 24 24" width="24px" height="24px" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.2em;flex:none"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.2" y2="16.2"/></svg></span>
     <span id="searchBarText">検索</span>
 </button>
 <button id="focusClear" type="button" aria-label="検索結果の表示を解除">×</button>
@@ -691,6 +721,11 @@
         <path d="M12 22 L6.5 12 H17.5 Z" fill="#9aa0a6"/>
     </svg>
 </button>
+<!-- 拡大・縮小 -->
+<div id="zoomCtl">
+    <button id="btnZoomIn" type="button" title="拡大" aria-label="拡大"><svg viewBox="0 0 24 24" width="24px" height="24px" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.2em;flex:none"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+    <button id="btnZoomOut" type="button" title="縮小" aria-label="縮小"><svg viewBox="0 0 24 24" width="24px" height="24px" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.2em;flex:none"><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+</div>
 <!-- 右下: 現在地 / 行き先 -->
 <button id="btnLocate" class="fab" type="button" title="現在地にカメラを合わせる" aria-label="現在地">
     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm8.94 3A8.994 8.994 0 0 0 13 3.06V1h-2v2.06A8.994 8.994 0 0 0 3.06 11H1v2h2.06A8.994 8.994 0 0 0 11 20.94V23h2v-2.06A8.994 8.994 0 0 0 20.94 13H23v-2h-2.06zM12 19c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/></svg>
@@ -708,7 +743,7 @@
         <div id="guideDist">残り--m</div>
     </div>
     <div id="guideText">経路を計算しています…</div>
-    <button id="btnGuideEnd" type="button">✕ 案内を終了</button>
+    <button id="btnGuideEnd" type="button"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.2em;flex:none"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg> 案内を終了</button>
 </div>
 
 <!-- 場所検索画面(建物検索モード) -->
@@ -1046,6 +1081,7 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = false;
 controls.zoomToCursor = true;   // カーソル(ピンチ中心)に向かってズーム ※three r151以降。古い版では無害に無視される
 controls.minDistance = 2;       // 注視点に近づきすぎて動けなくなるのを防ぐ
+controls.zoomSpeed = 1.6;       // ピンチ・ホイールの拡大縮小を少し速く(標準は1)
 
 // スマホの操作を Google マップ風にする
 //   指1本: 地図を移動(パン) / 指2本: ピンチでズーム・2本指ドラッグで回転と傾き
@@ -2384,6 +2420,77 @@ function retargetToSurface() {
 }
 controls.addEventListener("end", retargetToSurface);
 
+//==========================================================
+// 拡大・縮小をしやすくする
+//   ・右側の ＋ / − ボタン
+//   ・ダブルタップ(PCはダブルクリック)で、その場所に寄る
+//==========================================================
+let zoomAnimId = 0;
+
+// 注視点 newTarget を、距離を factor 倍にして見る(なめらかに動かす)
+function animateZoom(factor, newTarget = null) {
+    if (offset.lengthSq() === 0 || flyAnimId) return;
+    cancelAnimationFrame(zoomAnimId);
+    const fromTarget = controls.target.clone();
+    const toTarget = newTarget ? newTarget.clone() : fromTarget.clone();
+    const fromOff = camera.position.clone().sub(controls.target);
+    const toLen = THREE.MathUtils.clamp(fromOff.length() * factor, controls.minDistance, controls.maxDistance);
+    const toOff = fromOff.clone().setLength(toLen);
+    const t0 = performance.now(), DUR = 250;
+    const step = (now) => {
+        const k = Math.min(1, (now - t0) / DUR);
+        const e = 1 - Math.pow(1 - k, 3);
+        controls.target.lerpVectors(fromTarget, toTarget, e);
+        camera.position.copy(controls.target).add(fromOff.clone().lerp(toOff, e));
+        controls.update();
+        offset.subVectors(camera.position, controls.target);
+        if (k < 1) zoomAnimId = requestAnimationFrame(step);
+    };
+    zoomAnimId = requestAnimationFrame(step);
+}
+
+document.getElementById("btnZoomIn").addEventListener("click", () => animateZoom(0.6));
+document.getElementById("btnZoomOut").addEventListener("click", () => animateZoom(1 / 0.6));
+
+// 画面の (clientX, clientY) の真下の地形の位置
+const _tapNdc = new THREE.Vector2();
+function terrainPointAt(clientX, clientY) {
+    if (!terrain) return null;
+    const rect = renderer.domElement.getBoundingClientRect();
+    _tapNdc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(_tapNdc, camera);
+    const hits = raycaster.intersectObject(terrain, true);
+    return hits.length ? hits[0].point : null;
+}
+function zoomInAt(clientX, clientY) {
+    const p = terrainPointAt(clientX, clientY);
+    animateZoom(0.5, p);
+}
+
+// PC: ダブルクリック
+renderer.domElement.addEventListener("dblclick", (e) => zoomInAt(e.clientX, e.clientY));
+
+// スマホ: ダブルタップ(300ms以内・近い位置で2回タップ。指を動かしたらタップとみなさない)
+let lastTap = null, tapStart = null;
+renderer.domElement.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "touch" || !e.isPrimary) return;
+    tapStart = { x: e.clientX, y: e.clientY, t: performance.now() };
+});
+renderer.domElement.addEventListener("pointerup", (e) => {
+    if (e.pointerType !== "touch" || !e.isPrimary || !tapStart) return;
+    const moved = Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) > 12;
+    const long = performance.now() - tapStart.t > 300;
+    tapStart = null;
+    if (moved || long) { lastTap = null; return; }
+    const now = performance.now();
+    if (lastTap && now - lastTap.t < 300 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
+        lastTap = null;
+        zoomInAt(e.clientX, e.clientY);
+    } else {
+        lastTap = { x: e.clientX, y: e.clientY, t: now };
+    }
+});
+
 // 指定したワールドX, Zを地形上の位置に変換して、マーカー・軌跡・情報表示を更新する。
 function updatePositionFromWorldXZ(x, z, extraInfoLines) {
 
@@ -2625,6 +2732,8 @@ function onGLBLoaded(gltf) {
     // 地図の下(地面の裏)を見られないように、傾けられる角度に上限を付ける
     //   0° = 真上から見下ろす / 90° = 真横。75° より寝かせられないようにする
     controls.maxPolarAngle = THREE.MathUtils.degToRad(75);
+    // 引きすぎて地図が豆粒にならないように、離れられる距離に上限を付ける
+    controls.maxDistance = Math.max(boundingSphere.radius * 3, 30);
     controls.update();
     offset.subVectors(camera.position, controls.target);
 

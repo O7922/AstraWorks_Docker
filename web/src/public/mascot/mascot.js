@@ -125,7 +125,7 @@
         <div class="hachi-foot">
           <button type="button" class="hachi-action" hidden></button>
           <button type="button" class="hachi-icon" data-act="voice" title="音声読み上げ"></button>
-          <button type="button" class="hachi-icon" data-act="close" title="吹き出しを閉じる">✕</button>
+          <button type="button" class="hachi-icon" data-act="close" title="吹き出しを閉じる"><svg viewBox="0 0 24 24" width="14px" height="14px" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.2em;flex:none"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button>
         </div>
       </div>
       <img class="hachi-img" src="${IMG_SRC}" alt="はちナビくん" draggable="false">`;
@@ -148,7 +148,7 @@
     let currentAction = null;
 
     const renderVoice = () => {
-      voiceBtn.textContent = voiceOn ? "🔊" : "🔇";
+      voiceBtn.innerHTML = voiceOn ? '<svg viewBox="0 0 24 24" width="14px" height="14px" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.2em;flex:none"><polygon points="4 9 8 9 13 5 13 19 8 15 4 15"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>' : '<svg viewBox="0 0 24 24" width="14px" height="14px" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.2em;flex:none"><polygon points="4 9 8 9 13 5 13 19 8 15 4 15"/><line x1="17" y1="9" x2="23" y2="15"/><line x1="23" y1="9" x2="17" y2="15"/></svg>';
       voiceBtn.title = voiceOn ? "読み上げ:ON" : "読み上げ:OFF";
       voiceBtn.hidden = !("speechSynthesis" in window);
     };
