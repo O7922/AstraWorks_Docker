@@ -2607,7 +2607,21 @@ function scheduleMapUpdate() {
     });
 }
 
+// 設定画面(astra.settings.v1 の location)で OFF にしていたら GPS を起動しない
+function isLocationEnabled() {
+    try {
+        const s = JSON.parse(localStorage.getItem("astra.settings.v1") || "{}");
+        return s.location !== false;    // 未設定は ON 扱い(これまでと同じ動き)
+    } catch {
+        return true;
+    }
+}
+
 function startGPS() {
+    if (!isLocationEnabled()) {
+        info.textContent = "位置情報がOFFになっています。\n設定画面の【位置情報】からONにしてください。";
+        return;
+    }
     if (!navigator.geolocation) {
         info.textContent = "この環境では位置情報APIを利用できません。" +
             (window.isSecureContext ? "" : "\nHTTPSまたはlocalhostで開いてください。");

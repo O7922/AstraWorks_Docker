@@ -79,6 +79,18 @@
     </section>
 
     <section>
+      <h2 class="text-sm font-medium text-gray-700 mb-1">【位置情報】</h2>
+      <div class="bg-white rounded-2xl px-4 py-3">
+        <div class="flex items-center">
+          <span class="flex-1 text-center">位置情報のON/OFF</span>
+          <button id="location-switch" class="switch" role="switch" aria-checked="false" aria-label="位置情報"></button>
+        </div>
+        <p id="location-status" class="text-xs text-gray-500 mt-2 text-center"></p>
+      </div>
+      <p id="location-message" class="text-xs text-red-500 mt-1 px-2 hidden"></p>
+    </section>
+
+    <section>
       <h2 class="text-sm font-medium text-gray-700 mb-1">【その他】</h2>
       <div class="bg-white rounded-2xl px-4 py-3 space-y-3 min-h-[7rem]">
         <div class="flex items-center">
@@ -127,7 +139,7 @@
 <script type="module">
 const APP_VERSION = 'v1.0.2';
 const STORAGE_KEY = 'astra.settings.v1';
-const DEFAULTS = { name: '八王子太郎', theme: 'system', push: true, cvd: 'off' };
+const DEFAULTS = { name: '八王子太郎', theme: 'system', push: true, cvd: 'off', location: true };
 
 const $ = (sel) => document.querySelector(sel);
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -155,7 +167,9 @@ function applyTheme() {
 function render() {
   $('#account-name').textContent = settings.name;
   $('#push-switch').setAttribute('aria-checked', String(settings.push));
+  $('#location-switch').setAttribute('aria-checked', String(settings.location));
   $('#app-version').textContent = APP_VERSION;
+  renderLocationStatus();
   applyTheme();
 }
 darkQuery.addEventListener('change', applyTheme);
@@ -176,6 +190,82 @@ async function togglePush() {
   render();
 }
 
+// ---------- 位置情報 ----------
+// ・ON にするとブラウザの「位置情報の許可」ダイアログを出す（許可されたら ON）
+// ・OFF はアプリ側で位置情報を使わない設定（3Dマップが GPS を起動しなくなる）
+//   ブラウザの許可そのものは JavaScript から取り消せないので、ブラウザの設定に残る
+const BLOCKED_HELP = '位置情報がブラウザでブロックされています。アドレスバー左のアイコン →「サイトの設定」→「位置情報」を「許可」にしてから、もう一度ONにしてください';
+let geoPermission = 'unknown';   // granted / prompt / denied / unknown
+
+async function watchGeoPermission() {
+  try {
+    const status = await navigator.permissions.query({ name: 'geolocation' });
+    geoPermission = status.state;
+    status.addEventListener('change', () => { geoPermission = status.state; render(); });
+  } catch { geoPermission = 'unknown'; }   // permissions API が無いブラウザ
+  render();
+}
+
+function renderLocationStatus() {
+  const el = $('#location-status');
+  if (!el) return;
+  if (!('geolocation' in navigator) || !window.isSecureContext) {
+    el.textContent = 'この環境では位置情報を利用できません（HTTPSで開く必要があります）';
+    return;
+  }
+  const browser = { granted: '許可済み', prompt: '未確認（ONにすると確認が出ます）', denied: 'ブロック中', unknown: '不明' }[geoPermission];
+  el.textContent = `アプリ：${settings.location ? 'ON' : 'OFF'} ／ ブラウザの許可：${browser}`;
+}
+
+function showLocationMessage(text) {
+  const msg = $('#location-message');
+  msg.textContent = text;
+  msg.classList.toggle('hidden', !text);
+}
+
+function requestGeoPermission() {
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      () => resolve('granted'),
+      (err) => resolve(err.code === err.PERMISSION_DENIED ? 'denied' : 'error'),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
+    );
+  });
+}
+
+async function toggleLocation() {
+  showLocationMessage('');
+  if (settings.location) {                 // ON → OFF
+    settings.location = false;
+    save(); render();
+    return;
+  }
+  if (!('geolocation' in navigator) || !window.isSecureContext) {
+    return showLocationMessage('この環境では位置情報を利用できません（HTTPSで開く必要があります）');
+  }
+  if (geoPermission === 'denied') return showLocationMessage(BLOCKED_HELP);
+
+  const sw = $('#location-switch');
+  sw.disabled = true;
+  $('#location-status').textContent = '位置情報を確認しています…';
+  const result = await requestGeoPermission();
+  sw.disabled = false;
+
+  if (result === 'denied') {
+    geoPermission = 'denied';
+    showLocationMessage(BLOCKED_HELP);
+    render();
+    return;
+  }
+  if (result === 'error') {
+    // 許可はされたが測位できなかった（屋内など）。設定は ON にする
+    showLocationMessage('位置を取得できませんでしたが、設定はONにしました。屋外や窓の近くで3Dマップを開いてください');
+  }
+  if (geoPermission !== 'denied') geoPermission = 'granted';
+  settings.location = true;
+  save(); render();
+}
+
 const nameDialog = $('#name-dialog');
 const nameForm = $('#name-form');
 nameForm.addEventListener('submit', () => {
@@ -190,6 +280,7 @@ document.addEventListener('click', (e) => {
   const cvdBtn = t.closest('[data-cvd-value]');
   if (cvdBtn) { settings.cvd = cvdBtn.dataset.cvdValue; save(); applyTheme(); return; }
   if (t.closest('#push-switch')) { togglePush(); return; }
+  if (t.closest('#location-switch')) { toggleLocation(); return; }
   if (t.closest('#btn-edit-name')) { nameForm.elements.name.value = settings.name; nameDialog.showModal(); return; }
   if (t.closest('#btn-name-cancel')) { nameDialog.close(); return; }
   if (t.closest('#btn-privacy')) { $('#privacy-dialog').showModal(); return; }
@@ -203,6 +294,7 @@ document.addEventListener('click', (e) => {
 });
 
 render();
+watchGeoPermission();
 </script>
 </body>
 </html>
