@@ -284,16 +284,19 @@
         line-height: 1.5;
     }
     #btnGuideEnd {
-        margin-top: 10px;
-        padding: 6px 14px;
-        border: 1px solid var(--line);
-        border-radius: 16px;
-        background: #fff;
-        color: var(--sub);
-        font-size: 13px;
+        margin-top: 12px;
+        padding: 10px 22px;
+        border: none;
+        border-radius: 999px;
+        background: #d93025;          /* 終了がひと目でわかるように赤で塗る */
+        color: #fff;
+        font-size: 15px;
+        font-weight: 700;
+        box-shadow: 0 2px 6px rgba(217, 48, 37, .35);
         cursor: pointer;
     }
-    #btnGuideEnd:active { background: #eee; }
+    #btnGuideEnd:hover  { background: #c5221f; }
+    #btnGuideEnd:active { background: #a50e0e; transform: scale(.97); }
 
     /* ---------- 全画面の入力画面(共通) ---------- */
     .screen {
@@ -705,7 +708,7 @@
         <div id="guideDist">残り--m</div>
     </div>
     <div id="guideText">経路を計算しています…</div>
-    <button id="btnGuideEnd" type="button">案内を終了</button>
+    <button id="btnGuideEnd" type="button">✕ 案内を終了</button>
 </div>
 
 <!-- 場所検索画面(建物検索モード) -->
@@ -1078,6 +1081,10 @@ traceGeometry.setDrawRange(0, 0);
 
 const traceLine = new THREE.Line(traceGeometry, traceMaterial);
 traceLine.frustumCulled = false;
+// 軌跡(赤い細い線)は表示しない。屋内やPCでは位置が飛びやすく、案内中に余計な線に見えるため
+// 確認用に表示したいときは true にする
+const SHOW_TRACE = false;
+traceLine.visible = SHOW_TRACE;
 scene.add(traceLine);
 
 function addTracePoint(point) {
