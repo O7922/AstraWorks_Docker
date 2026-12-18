@@ -1044,6 +1044,12 @@ controls.enableDamping = false;
 controls.zoomToCursor = true;   // カーソル(ピンチ中心)に向かってズーム ※three r151以降。古い版では無害に無視される
 controls.minDistance = 2;       // 注視点に近づきすぎて動けなくなるのを防ぐ
 
+// スマホの操作を Google マップ風にする
+//   指1本: 地図を移動(パン) / 指2本: ピンチでズーム・2本指ドラッグで回転と傾き
+//   ※マウス操作(左:回転 / 右:移動 / ホイール:ズーム)は今までどおり
+controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+controls.screenSpacePanning = false;   // 画面に平行ではなく「地面に沿って」移動させる(上下に動かしても沈まない)
+
 const offset = new THREE.Vector3();
 
 controls.addEventListener("change", () => {
@@ -2539,9 +2545,16 @@ function onGLBLoaded(gltf) {
     rayStartHeight = size.y + modelScale;
 
     const boundingSphere = box.getBoundingSphere(new THREE.Sphere());
-    const dist = Math.max(boundingSphere.radius * 2.2, 10);
+    // 最初の寄り具合。小さいほど近い(以前は 2.2 で、地図全体が小さく表示されていた)
+    // 縦長の画面(スマホ)は横幅が狭いので、少しだけ引いておく
+    const INITIAL_ZOOM = innerWidth / innerHeight < 1 ? 1.4 : 1.0;
+    const dist = Math.max(boundingSphere.radius * INITIAL_ZOOM, 10);
     camera.position.set(dist * 0.6, dist * 0.8, dist * 0.6);
     controls.target.set(0, 0, 0);
+
+    // 地図の下(地面の裏)を見られないように、傾けられる角度に上限を付ける
+    //   0° = 真上から見下ろす / 90° = 真横。75° より寝かせられないようにする
+    controls.maxPolarAngle = THREE.MathUtils.degToRad(75);
     controls.update();
     offset.subVectors(camera.position, controls.target);
 
