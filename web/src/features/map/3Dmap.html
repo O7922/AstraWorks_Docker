@@ -1082,6 +1082,7 @@ controls.enableDamping = false;
 controls.zoomToCursor = true;   // カーソル(ピンチ中心)に向かってズーム ※three r151以降。古い版では無害に無視される
 controls.minDistance = 2;       // 注視点に近づきすぎて動けなくなるのを防ぐ
 controls.zoomSpeed = 1.6;       // ピンチ・ホイールの拡大縮小を少し速く(標準は1)
+controls.rotateSpeed = 1.3;     // 2本指ドラッグ・マウスでの回転/傾きを少し速く(標準は1)
 
 // スマホの操作を Google マップ風にする
 //   指1本: 地図を移動(パン) / 指2本: ピンチでズーム・2本指ドラッグで回転と傾き
@@ -2469,6 +2470,47 @@ function zoomInAt(clientX, clientY) {
 
 // PC: ダブルクリック
 renderer.domElement.addEventListener("dblclick", (e) => zoomInAt(e.clientX, e.clientY));
+
+// スマホ: 2本指をひねって回転（Googleマップと同じ操作）
+//   OrbitControls の2本指操作(ピンチでズーム・2本指ドラッグで回転/傾き)はそのまま使い、
+//   それに加えて、2本の指を結ぶ線の角度の変化ぶんだけ地図を回す
+const TWIST_START_RAD = THREE.MathUtils.degToRad(6);   // ここまでひねったら回転を始める(ピンチ中の揺れで回らないように)
+let twistPrevAngle = null, twistTotal = 0, twisting = false;
+const _yAxis = new THREE.Vector3(0, 1, 0);
+const _twistOff = new THREE.Vector3();
+
+function touchAngle(t) {
+    return Math.atan2(t[1].clientY - t[0].clientY, t[1].clientX - t[0].clientX);
+}
+renderer.domElement.addEventListener("touchstart", (e) => {
+    if (e.touches.length === 2) {
+        twistPrevAngle = touchAngle(e.touches);
+        twistTotal = 0;
+        twisting = false;
+    }
+}, { passive: true });
+renderer.domElement.addEventListener("touchmove", (e) => {
+    if (e.touches.length !== 2 || twistPrevAngle === null || flyAnimId) return;
+    const a = touchAngle(e.touches);
+    let d = a - twistPrevAngle;
+    if (d > Math.PI) d -= 2 * Math.PI;           // -180°〜180° に直す
+    if (d < -Math.PI) d += 2 * Math.PI;
+    twistPrevAngle = a;
+    twistTotal += d;
+    if (!twisting) {
+        if (Math.abs(twistTotal) < TWIST_START_RAD) return;
+        twisting = true;
+        d = twistTotal;                          // ためていた分をまとめて回す
+    }
+    // 指を時計回りにひねる → 地図も時計回りに回る（カメラは注視点の周りを反対向きに回る）
+    _twistOff.subVectors(camera.position, controls.target).applyAxisAngle(_yAxis, d);
+    camera.position.copy(controls.target).add(_twistOff);
+    controls.update();
+    offset.subVectors(camera.position, controls.target);
+}, { passive: true });
+renderer.domElement.addEventListener("touchend", (e) => {
+    if (e.touches.length < 2) { twistPrevAngle = null; twisting = false; }
+}, { passive: true });
 
 // スマホ: ダブルタップ(300ms以内・近い位置で2回タップ。指を動かしたらタップとみなさない)
 let lastTap = null, tapStart = null;
