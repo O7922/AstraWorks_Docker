@@ -561,8 +561,6 @@
     body.guiding #ui      { top: calc(var(--topbar-h) + 150px); }
     /* ---------- 宛先の強調表示 ---------- */
     body.has-focus #labelLayer .major-label,
-    body.has-focus #labelLayer .cat-pin { opacity: .3; }
-    #labelLayer .cat-pin.is-focus { display: none !important; }
 
     .focus-pin {
         position: absolute; left: 0; top: 0;
@@ -1849,7 +1847,6 @@ function setFocus(name, nodeIds) {
 const _focusV = new THREE.Vector3();
 
 function updateFocusPins() {
-    catPins.forEach(p => p.el.classList.toggle("is-focus", p.el.textContent.trim() === focusName));
     if (!terrain) return;
 
     for (const p of focusPins) {
@@ -2463,6 +2460,12 @@ window.addEventListener("message", (e) => {
     }
 });
 
+// 親ページ(ホームなど)の iframe の中なら「準備できた」と知らせる
+// 親は選択中の場所があれば astra:focus を送り直す（データ読込前なら読込後に実行される）
+if (window.parent !== window) {
+    window.parent.postMessage({ type: "astra:map-ready" }, location.origin);
+}
+
 // ノード・施設データの読み込み完了後に1回だけ実行
 function applyPendingNavigation() {
     if (!pendingNav) return;
@@ -2655,99 +2658,6 @@ startGPS();
 window.addEventListener("pagehide", () => {
     if (gpsWatchId !== null) navigator.geolocation.clearWatch(gpsWatchId);
 });
-
-
-//==========================================================
-// カテゴリのピン表示（ホームのカテゴリボタンから postMessage で受け取る）
-//   受け取る形: { type: "astra:pins", label: "トイレ", names: ["1Fトイレ", ...] }
-//   names は /routes/places の施設名。空ならピンを消す
-//   施設・ノードの読み込み前に届いた場合は、読み込み後に表示する
-//==========================================================
-
-const catPinStyle = document.createElement("style");
-catPinStyle.textContent = `
-.cat-pin { position:absolute; left:0; top:0; transform:translate(-50%,-100%);
-           display:flex; flex-direction:column; align-items:center; pointer-events:none; z-index:60; }
-.cat-pin svg { width:30px; height:30px; color:#e53935; filter:drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
-.cat-pin span { background:#e53935; color:#fff; font-size:11px; font-weight:bold;
-                padding:1px 6px; border-radius:4px; white-space:nowrap; margin-bottom:2px; }`;
-document.head.appendChild(catPinStyle);
-
-const CAT_PIN_LIFT = 2;        // 地面からピンの先までの高さ(m)
-let catPins = [];              // { el, anchor: Vector3 }
-let pendingPins = null;
-const _pinV = new THREE.Vector3();
-
-function clearCategoryPins() {
-    catPins.forEach(p => p.el.remove());
-    catPins = [];
-}
-
-function showCategoryPins(msg) {
-    clearCategoryPins();
-    const names = new Set((msg.names || []).map(normalizePlaceName).filter(Boolean));
-    if (!names.size) return;
-
-    const centers = [];
-    placesList
-        .filter(p => names.has(normalizePlaceName(p.name)))
-        .forEach(p => {
-            const c = getPlaceCenter(p);
-            if (!c) return;                               // ノード未紐づけの施設は出さない
-            const hit = terrain ? castDown(c.x, c.z) : null;
-            const anchor = new THREE.Vector3(c.x, (hit ? hit.y : c.y) + CAT_PIN_LIFT, c.z);
-            const el = document.createElement("div");
-            el.className = "cat-pin";
-            el.innerHTML = `<span></span>${PIN_SVG}`;
-            el.querySelector("span").textContent = p.name;
-            labelLayer.appendChild(el);
-            catPins.push({ el, anchor });
-            centers.push(c);
-        });
-
-    if (!catPins.length) {
-        showToast(`${msg.label || "施設"}の位置データがありません`);
-        return;
-    }
-    // ピン全体の真ん中へカメラを移動
-    const avg = centers.reduce((a, c) => a.add(c), new THREE.Vector3()).multiplyScalar(1 / centers.length);
-    flyTo(avg);
-}
-
-function updateCategoryPins() {
-    requestAnimationFrame(updateCategoryPins);
-
-    // データがそろったら、待っていたピンを表示
-    if (pendingPins && placesList.length && nodePositions.size && offset.lengthSq() > 0) {
-        const m = pendingPins;
-        pendingPins = null;
-        showCategoryPins(m);
-    }
-
-    for (const p of catPins) {
-        _pinV.copy(p.anchor).project(camera);
-        const sx = (_pinV.x * 0.5 + 0.5) * innerWidth;
-        const sy = (-_pinV.y * 0.5 + 0.5) * innerHeight;
-        if (_pinV.z > 1 || Math.abs(sx) > innerWidth * 2 || Math.abs(sy) > innerHeight * 2) {
-            p.el.style.display = "none";
-            continue;
-        }
-        p.el.style.display = "flex";
-        p.el.style.left = `${sx}px`;
-        p.el.style.top  = `${sy}px`;
-    }
-}
-requestAnimationFrame(updateCategoryPins);
-
-window.addEventListener("message", (e) => {
-    if (e.origin !== location.origin) return;
-    if (!e.data || e.data.type !== "astra:pins") return;
-    pendingPins = e.data;      // 表示は updateCategoryPins でデータがそろってから
-});
-// ホームの iframe の中なら「準備できた」と親に知らせる（選択中のカテゴリを送り直してもらう）
-if (window.parent !== window) {
-    window.parent.postMessage({ type: "astra:map-ready" }, location.origin);
-}
 
 
 //==========================================================

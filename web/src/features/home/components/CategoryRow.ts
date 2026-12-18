@@ -1,8 +1,8 @@
 export interface CategoryItem {
   label: string;
   icon: string;
-  /** /routes/places を部分一致で検索するキーワード（いずれかに一致すればピンを立てる） */
-  keywords: string[];
+  /** マップに表示する施設名（places.name）。astra:focus でマップへ送る */
+  place: string;
 }
 
 export function CategoryRow(items: CategoryItem[], active: string | null = null): string {

@@ -6,17 +6,16 @@ import { MapPreview }    from '../components/MapPreview';
 import { BottomNav }     from '../components/BottomNav';
 import { getNextSchedule, getTodayEvents, refreshEvents } from '../lib/schedule';
 import { mountHomeMascot } from '../lib/mascot';
-import { fetchPlaces, goMap, MAP_MODE_GUIDE } from '../../../lib/mapNav';
+import { goMap, MAP_MODE_GUIDE } from '../../../lib/mapNav';
 
-// 真ん中のカテゴリボタン。keywords は施設名(places.name)の部分一致で探す語
-// 施設名の付け方に合わせて増やしてください
+// 真ん中のカテゴリボタン。押すと 3Dマップ(iframe) に { type: "astra:focus", name } を送り、
+// マップ側が検索と同じ動き（ピン＋赤枠＋カメラ移動）をする。name は施設名(places.name)
+// 全角/半角のカッコや空白の違いはマップ側で吸収される
 const CATEGORIES: CategoryItem[] = [
-  { label: 'レストラン', icon: '🍴', keywords: ['レストラン', '食堂', 'カフェ', 'フーズフー', 'FOODS', 'FUU'] },
-  // バス停は行き先ごとに分ける。施設名に「八王子行」「みなみ野行」が入っているものにピンを立てる
-  // （「八王子みなみ野行」には「八王子行」という並びが含まれないので、混ざらない）
-  { label: 'バス停(八王子行)',         icon: '🚌', keywords: ['八王子行'] },
-  { label: 'バス停(八王子みなみ野行)', icon: '🚌', keywords: ['みなみ野行'] },
-  { label: '図書館',     icon: '📚', keywords: ['図書館'] },
+  { label: 'レストラン',               icon: '🍴', place: 'FOODS FUU' },
+  { label: 'バス停(八王子行)',         icon: '🚌', place: 'バス停（八王子行）' },
+  { label: 'バス停(八王子みなみ野行)', icon: '🚌', place: 'バス停（八王子みなみ野行）' },
+  { label: '図書館',                   icon: '📚', place: '図書館棟' },
 ];
 
 export function renderHome(root: HTMLElement): void {
@@ -57,53 +56,43 @@ export function renderHome(root: HTMLElement): void {
   window.addEventListener('storage', refresh);        // 別タブで時間割を編集した時
   document.addEventListener('visibilitychange', () => { if (!document.hidden) reload(); });
 
-  // ---------- カテゴリ → 3Dマップ(iframe)にピンを立てる ----------
+  // ---------- カテゴリ → 3Dマップ(iframe)に場所を表示 ----------
+  // 埋め込みテスト(外側HTML)と同じ仕様: astra:focus / astra:focus-clear / astra:map-ready
   const categorySlot = root.querySelector<HTMLElement>('#category-slot')!;
   const categoryMsg  = root.querySelector<HTMLElement>('#category-msg')!;
   const mapFrame = () => root.querySelector<HTMLIFrameElement>('iframe');
-  let activeCategory: string | null = null;
-  let lastPins: { type: 'astra:pins'; label: string; names: string[] } | null = null;
-  let reqNo = 0;
+  let activeCategory: string | null = null;   // 選択中のボタン(マップの準備完了時に送り直す)
 
-  const sendPins = () => {
-    const win = mapFrame()?.contentWindow;
-    if (win) win.postMessage(lastPins ?? { type: 'astra:pins', label: '', names: [] }, location.origin);
-  };
-  // マップ側の準備ができたら、選択中のカテゴリを送り直す
-  window.addEventListener('message', (e) => {
-    if (e.origin === location.origin && e.data?.type === 'astra:map-ready') sendPins();
-  });
+  const post = (msg: object) => mapFrame()?.contentWindow?.postMessage(msg, location.origin);
   const setMsg = (text: string) => {
     categoryMsg.textContent = text;
     categoryMsg.classList.toggle('hidden', !text);
   };
 
-  async function selectCategory(label: string) {
-    const no = ++reqNo;
+  // マップ側の準備完了通知。再読み込み時などに選択中の場所を送り直す
+  window.addEventListener('message', (e) => {
+    if (e.origin !== location.origin) return;
+    if (e.source !== mapFrame()?.contentWindow) return;
+    if (e.data?.type !== 'astra:map-ready' || !activeCategory) return;
+    const cat = CATEGORIES.find(c => c.label === activeCategory);
+    if (cat) post({ type: 'astra:focus', name: cat.place });
+  });
+
+  function selectCategory(label: string) {
     if (activeCategory === label) {          // もう一度押したら解除
-      activeCategory = null; lastPins = null;
+      activeCategory = null;
       categorySlot.innerHTML = CategoryRow(CATEGORIES);
-      setMsg(''); sendPins();
+      setMsg('');
+      post({ type: 'astra:focus-clear' });
       return;
     }
     const cat = CATEGORIES.find(c => c.label === label);
     if (!cat) return;
     activeCategory = label;
     categorySlot.innerHTML = CategoryRow(CATEGORIES, label);
-    setMsg(`${label}を探しています…`);
+    setMsg(`${cat.place}をマップに表示しています（もう一度押すと解除）`);
     mapFrame()?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    try {
-      const places = await fetchPlaces(cat.keywords);
-      if (no !== reqNo) return;               // 連打したときは最後の1回だけ反映
-      const names = [...new Set(places.map(p => (p.name || '').trim()).filter(Boolean))];
-      lastPins = { type: 'astra:pins', label, names };
-      setMsg(names.length ? `${label}：${names.length}件をマップに表示しています` : `${label}は登録されていません`);
-      sendPins();
-    } catch (err) {
-      if (no !== reqNo) return;
-      console.error('[home] places API error:', err);
-      setMsg('施設データを取得できませんでした。通信状態を確認してください');
-    }
+    post({ type: 'astra:focus', name: cat.place });
   }
 
   // クリック委譲: data-nav 属性を持つ要素のクリックを遷移に変換
