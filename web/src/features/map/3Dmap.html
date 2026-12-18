@@ -2413,6 +2413,56 @@ function readNavParams() {
 
 const pendingNav = readNavParams();
 
+//==========================================================
+// 外側HTML(親ページ)からの「検索フォーカス」指示
+//   { type: "astra:focus", name: "バス停（八王子行）" } → 検索モード起動(ピン+赤枠)
+//   { type: "astra:focus-clear" }                      → 表示解除
+//==========================================================
+
+let dataReady = false;          // ノード・施設データの読み込み完了フラグ
+let pendingEmbedFocus = null;   // データ読み込み前に届いた指示
+
+// 全角/半角のカッコや空白の違いを吸収して比較する
+function normKey(s) {
+    return (s || "").normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+}
+
+function findPlaceByLooseName(name) {
+    const key = normKey(name);
+    if (!key) return null;
+    return placesList.find(p => normKey(p.name) === key)
+        || placesList.find(p => normKey(p.name).includes(key))
+        || null;
+}
+
+function applyEmbedFocus(name) {
+    const target = findPlaceByLooseName(name);
+    if (!target) { showToast(`「${name}」が見つかりません`); return; }
+    if (selectedPlace) clearDestination();   // 案内中なら一度解除してから検索表示へ
+    focusOnPlace(target);                    // 検索確定と同じ動き(ピン+赤枠+カメラ移動)
+}
+
+function flushEmbedFocus() {
+    if (!dataReady || !pendingEmbedFocus) return;
+    const n = pendingEmbedFocus;
+    pendingEmbedFocus = null;
+    applyEmbedFocus(n);
+}
+
+window.addEventListener("message", (e) => {
+    if (e.origin !== location.origin) return;
+    const d = e.data;
+    if (!d) return;
+
+    if (d.type === "astra:focus" && d.name) {
+        pendingEmbedFocus = d.name;
+        flushEmbedFocus();           // データ未読込なら読込完了後に実行される
+    } else if (d.type === "astra:focus-clear") {
+        pendingEmbedFocus = null;
+        resetSearchFocus();
+    }
+});
+
 // ノード・施設データの読み込み完了後に1回だけ実行
 function applyPendingNavigation() {
     if (!pendingNav) return;
@@ -2450,7 +2500,11 @@ function startDataLoading() {
     Promise.all([
         loadRouteNodes().then(loadMajorLabels),
         loadPlacesAndLinks()
-    ]).then(applyPendingNavigation);
+        ]).then(() => {
+        applyPendingNavigation();
+        dataReady = true;
+        flushEmbedFocus();
+    });
 }
 
 // GLBを最優先で読み込む
