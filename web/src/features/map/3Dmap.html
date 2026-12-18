@@ -2643,10 +2643,68 @@ function startGPS() {
         };
         lastGPSTime = new Date();
 
+        gpsErrorShown = false;
         scheduleMapUpdate();
-    }, null, {
-        enableHighAccuracy: true
+    }, onGPSError, {
+        enableHighAccuracy: true,
+        timeout: 20000,          // 20秒たっても測位できなければ onGPSError(TIMEOUT) を呼ぶ
+        maximumAge: 5000
     });
+}
+
+// 位置情報が取れなかった理由を画面に出す（スマホで原因を確認できるように）
+let gpsErrorShown = false;
+
+function gpsHelpText() {
+    const ua = navigator.userAgent;
+    const inApp = /Line\/|Instagram|FBAN|FBAV|Twitter|MicroMessenger|Teams/i.test(ua);
+    if (inApp) {
+        return "アプリ内のブラウザでは位置情報が使えないことがあります。\n" +
+               "右上のメニューから「ブラウザで開く」を選び、Safari / Chrome で開き直してください。";
+    }
+    if (/iPhone|iPad|iPod/i.test(ua)) {
+        return "iPhone：設定 →「プライバシーとセキュリティ」→「位置情報サービス」をオン →\n" +
+               "「Safari Webサイト」(Chromeなら「Chrome」)を「使用中のみ」、「正確な位置情報」もオン。\n" +
+               "Safariのサイト設定は アドレスバーの「ぁあ」→「Webサイトの設定」→「位置情報」→「許可」";
+    }
+    if (/Android/i.test(ua)) {
+        return "Android：設定 →「位置情報」をオン →「アプリの権限」→「Chrome」→「位置情報」を「使用中のみ許可」。\n" +
+               "サイトの設定は アドレスバー左のアイコン →「権限」→「位置情報」→「許可」";
+    }
+    return "ブラウザのアドレスバー左のアイコン →「サイトの設定」→「位置情報」を「許可」にしてください。";
+}
+
+function onGPSError(err) {
+    let title, detail;
+    switch (err.code) {
+        case err.PERMISSION_DENIED:
+            title = "位置情報が許可されていません";
+            detail = gpsHelpText();
+            break;
+        case err.POSITION_UNAVAILABLE:
+            title = "現在地を特定できません";
+            detail = "屋内などでGPSの電波が届いていない可能性があります。\n" +
+                     "屋外や窓の近くで「再取得」を押してください。端末の位置情報がオフになっていないかも確認してください。";
+            break;
+        case err.TIMEOUT:
+            title = "位置情報の取得に時間がかかっています";
+            detail = "屋外や窓の近くで待つか、「再取得」を押してください。（取得はこのまま続けています）";
+            break;
+        default:
+            title = "位置情報を取得できませんでした";
+            detail = err.message || "";
+    }
+    console.warn("[GPS]", err.code, err.message);
+    info.textContent = `${title}\n${detail}`;
+    if (!gpsErrorShown) {                 // 同じ失敗でトーストを何度も出さない
+        showToast(title);
+        gpsErrorShown = true;
+    }
+    // 許可されていない場合は監視を止める（再取得ボタンでやり直す）
+    if (err.code === err.PERMISSION_DENIED && gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(gpsWatchId);
+        gpsWatchId = null;
+    }
 }
 
 function updateGPS(lat, lon, accuracy) {
@@ -2665,7 +2723,7 @@ function updateGPS(lat, lon, accuracy) {
     ].filter(Boolean));
 }
 
-btnGPSRetry.addEventListener("click", startGPS);
+btnGPSRetry.addEventListener("click", () => { gpsErrorShown = false; startGPS(); });
 
 startGPS();
 
