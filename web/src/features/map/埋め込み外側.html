@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>埋め込みテスト(外側)</title>
+<style>
+    :root { --purple: #AE6DD6; --pink: #CA80CA; --ink: #202124; --line: #E3DAE2; }
+    html, body { margin: 0; height: 100%; font-family: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif; color: var(--ink); }
+    body { display: flex; flex-direction: column; background: #f7f3f8; }
+    header { padding: 10px 14px; background: #EDDDEE; font-weight: 600; }
+    #buttons { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 14px; }
+    #buttons button {
+        padding: 10px 14px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #fff;
+        color: var(--ink);
+        font-size: 15px;
+        font-family: inherit;
+        cursor: pointer;
+    }
+    #buttons button:active { background: #E3DAE2; }
+    #buttons button.active { background: var(--pink); border-color: var(--pink); color: #fff; }
+    #buttons button.clear { color: #756B75; }
+    #mapWrap { flex: 1; min-height: 0; margin: 0 14px 14px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: #111; }
+    iframe { width: 100%; height: 100%; border: 0; display: block; }
+</style>
+</head>
+<body>
+
+<header>埋め込みテスト(外側HTML)</header>
+
+<div id="buttons">
+    <button type="button" data-place="バス停（八王子みなみ野行）">バス停（八王子みなみ野行）</button>
+    <button type="button" data-place="バス停（八王子行）">バス停（八王子行）</button>
+    <button type="button" class="clear" id="btnClear">表示を解除</button>
+</div>
+
+<div id="mapWrap">
+    <!-- 地図HTMLのファイル名に合わせて src を変更してください(同じオリジンに置くこと) -->
+    <iframe id="mapFrame" src="map.html" title="地図"></iframe>
+</div>
+
+<script>
+    const frame = document.getElementById("mapFrame");
+    const buttons = document.querySelectorAll("#buttons button[data-place]");
+    let currentPlace = null;   // 選択中の場所(地図の準備完了時に送り直す)
+
+    function post(msg) {
+        frame.contentWindow.postMessage(msg, location.origin);
+    }
+
+    function setActive(name) {
+        buttons.forEach(b => b.classList.toggle("active", b.dataset.place === name));
+    }
+
+    buttons.forEach(btn => {
+        btn.addEventListener("click", () => {
+            currentPlace = btn.dataset.place;
+            setActive(currentPlace);
+            post({ type: "astra:focus", name: currentPlace });
+        });
+    });
+
+    document.getElementById("btnClear").addEventListener("click", () => {
+        currentPlace = null;
+        setActive(null);
+        post({ type: "astra:focus-clear" });
+    });
+
+    // 地図側の準備完了通知。再読み込み時などに選択中の場所を送り直す
+    window.addEventListener("message", (e) => {
+        if (e.origin !== location.origin) return;
+        if (e.source !== frame.contentWindow) return;
+        if (e.data && e.data.type === "astra:map-ready" && currentPlace) {
+            post({ type: "astra:focus", name: currentPlace });
+        }
+    });
+</script>
+
+</body>
+</html>
