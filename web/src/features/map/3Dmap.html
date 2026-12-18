@@ -1641,7 +1641,7 @@ function findNextTurn(path) {
 }
 
 function buildGuidanceText(path, remainingM) {
-    if (remainingM < 5) return "まもなく目的地に到着します。";
+    if (remainingM < ARRIVE_RADIUS_M + 15) return "まもなく目的地に到着します。";
 
     const turn = findNextTurn(path);
     if (!turn) return "直進して、目的地に向かってください。";
@@ -1988,6 +1988,8 @@ destClear.addEventListener("click", () => {
 });
 
 function selectDestination(place) {
+    if (arriveTimer) { clearTimeout(arriveTimer); arriveTimer = null; }
+    arrivedPlaceId = null;          // 新しく案内を始めたら到着判定をやり直す
     selectedPlace = place;
     setFocus(place.name, place.nodeIds);
     lastRouteStartId = null;   // キャッシュ無効化
@@ -2013,7 +2015,56 @@ function selectDestination(place) {
     routeRecalcTimer = setInterval(computeRouteToSelectedPlace, ROUTE_RECALC_INTERVAL_MS);
 }
 
+//==========================================================
+// 到着判定（Googleマップのように、目的地の周辺に入ったら案内を終える）
+//==========================================================
+const ARRIVE_RADIUS_M = 20;        // 目的地ノードからこの距離(m)以内に入ったら到着
+const ARRIVE_RADIUS_MAX_M = 35;    // GPSの誤差が大きいときに広げる上限(m)
+const ARRIVE_END_DELAY_MS = 4000;  // 「到着しました」を見せてから案内を閉じるまでの時間
+let arrivedPlaceId = null;
+let arriveTimer = null;
+
+// GPSの誤差(accuracy)が大きいときは、そのぶん到着の範囲を広げる(上限あり)
+function arrivalRadius() {
+    if (manualMode || !lastGPSFix || !isFinite(lastGPSFix.accuracy)) return ARRIVE_RADIUS_M;
+    return Math.min(ARRIVE_RADIUS_MAX_M, Math.max(ARRIVE_RADIUS_M, lastGPSFix.accuracy));
+}
+
+// 現在地から、目的地に紐づくノードのうち一番近いものまでの直線距離(m)
+function distanceToDestination() {
+    if (!selectedPlace || !selectedPlace.nodeIds) return Infinity;
+    let best = Infinity;
+    selectedPlace.nodeIds.forEach(id => {
+        const pos = nodePositions.get(id);
+        if (!pos) return;
+        const d = Math.hypot(pos.x - currentWorldX, pos.z - currentWorldZ);
+        if (d < best) best = d;
+    });
+    return best;
+}
+
+function arriveAtDestination() {
+    if (!selectedPlace || arrivedPlaceId === selectedPlace.id) return;
+    const place = selectedPlace;
+    arrivedPlaceId = place.id;
+
+    guideTime.textContent = "到着";
+    guideDist.textContent = "";
+    guideText.textContent = `「${place.name}」に到着しました。案内を終了します。`;
+    showToast(`「${place.name}」に到着しました`);
+    if (mascot) mascot.say(`とうちゃく〜！\n「${place.name}」はこのあたりだよ。おつかれさま！`, { pin: true });
+
+    // 少し見せてから自動で案内を閉じる（その間に別の目的地を選んだら閉じない）
+    if (arriveTimer) clearTimeout(arriveTimer);
+    arriveTimer = setTimeout(() => {
+        arriveTimer = null;
+        if (selectedPlace && selectedPlace.id === place.id) clearDestination();
+    }, ARRIVE_END_DELAY_MS);
+}
+
 function clearDestination() {
+    if (arriveTimer) { clearTimeout(arriveTimer); arriveTimer = null; }
+    arrivedPlaceId = null;
     resetSearchFocus();
     selectedPlace = null;
     lastRouteStartId = null;
@@ -2062,6 +2113,13 @@ function computeRouteToSelectedPlace() {
 
     if (!hasWorldPosition) {
         showGuideError("現在地がまだ取得できていません");
+        return;
+    }
+
+    // 目的地の周辺に入ったら到着（ピンポイントで着かなくても終了する）
+    if (arrivedPlaceId === selectedPlace.id) return;
+    if (distanceToDestination() <= arrivalRadius()) {
+        arriveAtDestination();
         return;
     }
 
@@ -2125,6 +2183,11 @@ function computeRouteToSelectedPlace() {
     const startPos = nodePositions.get(startId);
     const toStart = startPos ? Math.hypot(startPos.x - currentWorldX, startPos.z - currentWorldZ) : 0;
     const remainingM = bestDist + toStart;
+
+    if (remainingM <= arrivalRadius()) {
+        arriveAtDestination();
+        return;
+    }
 
     showGuidance(remainingM, buildGuidanceText(path, remainingM));
 
